@@ -26,6 +26,10 @@ function resetFlightCamera() {
     x: ship.x,
     y: ship.y,
     pitch: 0,
+    crossing: 0,
+    bank: 0,
+    lastVx: 0,
+    lastVy: 0,
     omega: 0,
     facing: 1,
     yaw: 0,
@@ -346,6 +350,16 @@ function galaxyHUD() {
   if (cam.mail && time - cam.found < 4.4 && !cam.ready && !trip.sling)
     hint = coarse ? 'New postcard in the galaxy map!' : 'New postcard!   •   Press G to read';
   if (time - cam.found < 2.4) hint = cam.discovery;
+  if (
+    time >= msgTime &&
+    !addressing() &&
+    !job.type &&
+    trip.ride < 0 &&
+    !trip.sling &&
+    !isHole(trip.well) &&
+    rockWarning()
+  )
+    hint = rockHint();
   if (hint !== $('hint').textContent) $('hint').textContent = hint;
   $('hint').style.color = cam.ready || trip.sling ? '#ffe49a' : aurora > 0 ? '#ffc9fd' : '';
   const showSpeed =
@@ -514,12 +528,13 @@ function launchGuide(s) {
   drawForecast(s);
 }
 function drawCourier() {
-  const { x, y, speed, shield, dash } = ship;
+  const { speed, shield, dash } = ship;
+  const { x, y, scale } = shipProjection(ship.x, ship.y);
   const t = trip.localTime;
   const power = clamp(Math.max(dash * 6, trip.sling * 2.7)),
     throttle = 0.16 + 0.96 * clamp(speed / 510);
   const yaw = Math.round(cam.yaw);
-  const size = 163 + 10 * power + 23 * (1 - ease(t));
+  const size = (163 + 10 * power + 23 * (1 - ease(t))) * scale;
   const hover = (1 - clamp(speed / 455)) * 5 * Math.sin(t * 3);
   if (shield > 0 || trip.aurora > 0) {
     const glow = trip.aurora > 0;
@@ -546,7 +561,8 @@ function drawCourier() {
   c.translate(x, y + hover);
   if (yaw === 0 || yaw === 16) {
     if (yaw === 16) c.scale(-1, 1);
-    pippa(0, 0, size, 0.327 + cam.pitch + 0.027 * Math.sin(t * 2.7), power, t, throttle);
+    if (!drawBank(size, cam.pitch, power, throttle))
+      pippa(0, 0, size, 0.327 + cam.pitch + 0.027 * Math.sin(t * 2.7), power, t, throttle);
   } else {
     const pose = bundle.anchors[yaw];
     if (pose.mirror) c.scale(-1, 1);
@@ -705,7 +721,9 @@ function bearings(s) {
   const u = Math.max(U, Math.min(W / 770, H / 515)),
     tiny = portrait || W / H < 1.38;
   const top = portrait ? Math.max(0.26 * H, 166 * U) : 137 * U;
-  const bottom = portrait ? (trip.ride >= 0 ? 0.69 : 0.74) * H : H - 127 * U;
+  const bottom = portrait
+    ? Math.min((trip.ride >= 0 ? 0.69 : 0.74) * H, H - Math.max(175, 207 * U))
+    : H - (coarse ? 200 : 180) * U;
   const marks = [];
   const choices = addressing()
     ? [postal.system === trip.system ? -4 : nextGate(postal.system)]
@@ -826,6 +844,7 @@ function drawGalaxy() {
     c.restore();
   }
   solarScene(scale);
+  drawLiftWake();
   if (t - cam.exitTime < 1) {
     const u = t - cam.exitTime;
     c.save();
@@ -857,6 +876,7 @@ function drawGalaxy() {
     drawToken(k, t, x, y);
   }
   drawTrail();
+  drawPuffs();
   drawTimeTrail();
   drawEffects();
   if (job.type) drawJob(scale);
@@ -874,6 +894,7 @@ function drawGalaxy() {
   drawCargo();
   if (scene === 'paid' && planting()) sendLetters();
   drawCourier();
+  drawOverpass();
   if (cam.win > 0 && !(scene === 'paid' && planting())) {
     c.save();
     c.globalAlpha = clamp(cam.win * 3);
@@ -890,6 +911,7 @@ function drawGalaxy() {
   shade.addColorStop(1, '#030e277d');
   c.fillStyle = shade;
   c.fillRect(0, 0, W, H);
+  nearStars();
   systemLabels(scale);
   if (t - cam.exitTime > 1.45) bearings(scale);
   drawArrival();

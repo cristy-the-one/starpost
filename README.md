@@ -1,10 +1,21 @@
 # Starpost
 
-[Play Starpost](Starpost.html) · [Watch a lost letter reach Nori](docs/Mail.mp4) · [Watch Dot’s rescue](docs/Dot.mp4) · [Watch the race and beacon run](docs/Jobs.mp4) · [Watch a Doppler pass and black hole escape](docs/Doppler.mp4) · [Watch the five-system flight](docs/Galaxy.mp4) · [Watch Classic](docs/Flight.mp4)
+[Play Starpost](Starpost.html) · [Watch Swoop and Heart pop](docs/Swoop.mp4) · [Watch a lost letter reach Nori](docs/Mail.mp4) · [Watch Dot’s rescue](docs/Dot.mp4) · [Watch the race and beacon run](docs/Jobs.mp4) · [Watch a Doppler pass and black hole escape](docs/Doppler.mp4) · [Watch the five-system flight](docs/Galaxy.mp4) · [Watch Classic](docs/Flight.mp4)
 
 ![Pippa aboard Skylark](docs/Title.jpg)
 
 Open **Starpost.html** in a browser and press **Enter** or choose **Free flight**. That single file contains the game, artwork, font, WebAssembly module and music. It runs offline. Click Pippa on the title screen for a wink.
+
+## Swoop and Heart pop
+
+![Pippa swoops above the flight path and sends out winged hearts](docs/Swoop.jpg)
+
+Both flight modes let you steer as usual while you move in depth. The ship banks as you turn, and the little dotted oval beneath a swoop shows where you’ll come back to the star trail.
+
+- **Tap E to swoop toward you or Q to dive away.** On a touchscreen, tap **Swoop** to alternate sides. Start just before you reach a rock. The ship arcs out of the belt for just over a second and returns automatically. The violet meter refills in 1.8 seconds. You can steer, pick up stars and shoot the whole time.
+- **A clean pass earns 200 points and recharges your dash.** Fly fast enough to cross the rock’s path while you’re above or below it. The bonus pays once per swoop when you would otherwise take a hit. Try it on the first rock that crosses your path about five seconds into Classic.
+- **Hold X, the right mouse button, or Heart pop** to shoot smiling, winged hearts. Pink arcs mark the next target. Hearts curve toward incoming asteroids and burst into confetti for 100 points each. Firing uses no health or dash charge. With two thumbs, drag to steer and hold **Heart pop** at the same time.
+- **Lightning cores need a dash, slingshot or other charged impact.** You can swoop past them, but Heart pop only breaks ordinary rocks. The courier’s friends and mission targets are safe.
 
 ## Dot’s story
 
@@ -154,6 +165,8 @@ Use the purple portals to jump between the three inner stops. Each portal shows 
 | Action | Control |
 | --- | --- |
 | Steer | Arrow keys, WASD, or drag starting anywhere on the flight area |
+| Swoop toward or away | E or Q, or tap Swoop to alternate |
+| Shoot winged hearts | Hold X, the right mouse button, or Heart pop |
 | Star dash | Tap Space or the Star dash button when the meter is full |
 | Ride a gravity well | Shift or Orbit near a planet, moon or sun |
 | Launch along the preview | Shift again or Launch during an assisted orbit |
@@ -179,6 +192,8 @@ Choose **Classic run** on the title screen for the original scrolling course wit
 
 ## Work on the game
 
+[Depth](engine/depth.blood) handles the signed height of each swoop and the clean pass bonus. [Puffs](engine/puffs.blood) predicts approaching rocks and guides each heart through three dimensions. [Swoop](src/swoop.js) and [Hearts](src/hearts.js) project the pilots, trails and shots onto the flight view.
+
 [engine/solar.blood](engine/solar.blood) advances the planets, moons, black holes, crystal formations and star trails on prescribed paths. Gravity acts on the ship. The worlds do not perturb each other's paths. [engine/gravity.blood](engine/gravity.blood) applies inverse-square attraction with a smooth cutoff around each planet. Ember pulls harder than Sapphire. Skylark’s thrusters help steady a coasting orbit and feed extra energy into each loop. The atmosphere deflects a close dive along the surface. The simulation measures signed angles in each moving body's frame, so neither drifting with a planet nor rocking back and forth can earn a loop. The black holes use fictional tunnels between systems. [engine/interstellar.blood](engine/interstellar.blood) runs the jumps, motion in the four distant systems, encounters and per-system records.
 
 [engine/relativity.blood](engine/relativity.blood) computes the ship clock, relative radial velocity, frequency ratio and pass rewards. The scales are tuned for arcade play. The browser eases playback through a close escape and keeps the fixed physics step. [Radio](src/beacon.js) plays a spatial Web Audio carrier with a resting pitch of 540 Hz. [Signals](src/signals.js) draws the wavefronts and clock.
@@ -191,17 +206,18 @@ Choose **Classic run** on the title screen for the original scrolling course wit
 
 Run `./build.ps1` from PowerShell to test Blood, compile the WebAssembly library, run the flight simulations and package the game. This build used Blood 0.0.25, Clang, wasm-ld and Node 24. The script checks the installed Blood program and the LLVM tools in the neighboring blood-fun project. Set `BLOOD_CC` and `BLOOD_WASM_LD` to use other tool locations.
 
-For art or browser changes alone, run `node pack.mjs` and refresh the game. The compiled [starpost.wasm](engine/starpost.wasm) is included. The packer and flight tests use only built-in Node modules. Run `node --test tests/flight.mjs tests/galaxy.mjs tests/ride.mjs tests/dispatch.mjs tests/forecast.mjs tests/story.mjs tests/post.mjs` to replay both modes, including assisted and manual orbits, launch predictions, all five chapters, hidden transit and return, all six letter routes, saved replies, all five jobs, continued flight after delivery, all six inner stamp orders, moving moons and pickup positions, black hole crossings in both directions, a keyboard flight through Lumen and a continuous tour completing all 12 original discoveries before returning home.
+For art or browser changes alone, run `node pack.mjs` and refresh the game. The compiled [starpost.wasm](engine/starpost.wasm) is included. The packer and flight tests use only built-in Node modules. Run `node --test tests/flight.mjs tests/galaxy.mjs tests/ride.mjs tests/dispatch.mjs tests/forecast.mjs tests/story.mjs tests/post.mjs tests/puffs.mjs` to replay both modes, including depth dodges, guided shots, assisted and manual orbits, launch predictions, all five chapters, hidden transit and return, all six letter routes, saved replies, all five jobs, continued flight after delivery, all six inner stamp orders, moving moons and pickup positions, black hole crossings in both directions, a keyboard flight through Lumen and a continuous tour completing all 12 original discoveries before returning home.
 
 ## Artwork and sound
 
 Pippa and Skylark come from the supplied [Blender scene](Starpost.blend). The supplied [poster](Starpost.png) inspired the lettering, insignia, palette and opening composition. [art/pippa.py](art/pippa.py) animates the character in 3D and renders 48 cruising poses, 12 wink poses and 12 dash poses. [art/rocks.py](art/rocks.py) makes the three volcanic asteroid models.
 
-The [turn animation](art/turn.py) uses nine new Blender renders and mirrored views to carry Pippa through a 17-pose turn. The rendered frames are already included. To regenerate them in Blender 5.3, run these commands from this folder with Blender on your PATH. They replace the rendered WebP files and leave the source scene untouched.
+The [turn animation](art/turn.py) uses nine new Blender renders and mirrored views to carry Pippa through a 17-pose turn. [Swoop](art/swoop.py) renders 17 more views from behind the engines to the front of the cockpit, with jet positions measured from the Blender scene. The rendered frames are already included. To regenerate them in Blender 5.3, run these commands from this folder with Blender on your PATH. They replace the rendered WebP files and leave the source scene untouched.
 
 ```powershell
 blender -b --factory-startup --disable-autoexec Starpost.blend --python art/pippa.py
 blender -b --factory-startup --disable-autoexec Starpost.blend --python art/turn.py
+blender -b --factory-startup --disable-autoexec Starpost.blend --python art/swoop.py
 blender -b --factory-startup --python art/rocks.py
 node pack.mjs
 ```

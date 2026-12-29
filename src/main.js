@@ -15,6 +15,7 @@ function applyScene(next) {
 function resetInput() {
   drag = null;
   keys.clear();
+  resetActionInput();
   queued = false;
 }
 function closeCard() {
@@ -52,6 +53,8 @@ function launch(open = true) {
   } else engine.post_reset(pilot, chart);
   sync();
   resetFlightCamera();
+  touchSide = 1;
+  clearPuffs();
   resetDot();
   logbook.newPage = false;
   logbook.newMail = -1;
@@ -138,7 +141,11 @@ function showCard(type, isBest = false, galaxy = false) {
       }
       copy.insertAdjacentHTML(
         'beforeend',
-        '<small>Doppler bonus • Fly in fast on blue, then pull away into red for double star points.</small>',
+        '<small>' +
+          (coarse
+            ? 'Hold Heart pop to clear rocks. Tap Swoop to fly over or under them.'
+            : 'Hold X to clear rocks with hearts. E swoops toward you, Q swoops away.') +
+          '</small>',
       );
     } else paintChart(galaxy);
   } else if (pause) {
@@ -151,7 +158,11 @@ function showCard(type, isBest = false, galaxy = false) {
       controls +
       '<br>' +
       dash +
-      ' to dash through asteroids.</div>';
+      ' to dash through asteroids.<br>' +
+      (coarse
+        ? 'Hold Heart pop to clear rocks or tap Swoop to dodge.'
+        : 'Hold X to shoot hearts. E or Q to swoop.') +
+      '</div>';
   } else {
     copy.innerHTML =
       (win
@@ -227,6 +238,7 @@ function controls() {
   $('atlas').onclick = pause;
   $('jobs').onclick = openJobs;
   $('rideAction').onclick = orbitCommand;
+  bindActions();
   $('lens').onclick = () => setView(!cam.wide);
   canvas.addEventListener(
     'wheel',
@@ -266,6 +278,7 @@ function controls() {
     if (e.detail === 0) queued = true;
   });
   canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
     if (scene === 'play' && !dialog) {
       e.preventDefault();
       canvas.setPointerCapture(e.pointerId);
@@ -310,6 +323,16 @@ function controls() {
     if (dialog === 'story' && ['ArrowRight', 'ArrowLeft'].includes(k)) {
       e.preventDefault();
       $(k === 'ArrowRight' ? 'storyForward' : 'storyBack').click();
+      return;
+    }
+    if (!dialog && scene === 'play' && ['KeyX', 'KeyE', 'KeyQ'].includes(k)) {
+      e.preventDefault();
+      if (!e.repeat) {
+        if (k === 'KeyX') {
+          keys.add(k);
+          triggerHeart();
+        } else trySwoop(k === 'KeyE' ? 1 : -1);
+      }
       return;
     }
     if (k === 'KeyL' && free) {
@@ -441,6 +464,7 @@ function step() {
     seen = trip.seen,
     seals = trip.seals,
     aurora = trip.aurora;
+  fireStep(dx, dy);
   if (free) engine.post_roam(pilot, chart, journey, dx, dy, queued);
   else engine.post_step(pilot, chart, dx, dy, queued);
   queued = false;
@@ -458,6 +482,7 @@ function step() {
     onTick();
   }
   moveCamera();
+  flightDepthStep();
   if (ship.state !== 0) {
     if (free && ship.state === 2) finishJob();
     else if (ship.state < 0) {
@@ -524,6 +549,7 @@ async function boot() {
     decode(bundle.frames[0]).then((im) => (frames[0] = im)),
   ]);
   await Promise.all(bundle.turns.map(async (url, i) => (turnArt[i] = await decode(url))));
+  await Promise.all(bundle.banks.map(async (url, i) => (bankArt[i] = await decode(url))));
   art.star = makeStar();
   art.plume = makePlume();
   for (let i = 0; i < got.length; i++) stampArt.push(makeStamp(i));

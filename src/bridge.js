@@ -28,6 +28,10 @@ let W,
   offset = 0;
 let engine,
   pilot,
+  depthData,
+  launcher,
+  puffData,
+  puffEvents,
   chart,
   trackLength,
   pf,
@@ -78,7 +82,11 @@ function initEngine() {
   chart = engine.blood_alloc(engine.post_chart_bytes(), 16);
   journey = engine.blood_alloc(engine.post_journey_bytes(), 16);
   forecast = engine.blood_alloc(16 * 8, 16);
+  launcher = engine.blood_alloc(engine.post_puffs_bytes(), 16);
   const buffer = engine.memory.buffer;
+  depthData = new Float32Array(buffer, pilot + 88, 3);
+  puffData = new Float32Array(buffer, launcher, engine.post_puffs_bytes() / 4);
+  puffEvents = new Int32Array(buffer, launcher + 16, 4);
   predicted = new Float32Array(buffer, forecast, 32);
   orbitView = new Int32Array(buffer, journey + 172, 4);
   jobData = new Int32Array(buffer, journey + 188, 8);
@@ -173,6 +181,7 @@ function sync() {
     ship.source,
     ship.smashed,
   ] = pi;
+  [ship.z, ship.lift, ship.reload] = depthData;
 }
 
 const music = $('song');

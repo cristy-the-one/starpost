@@ -24,6 +24,8 @@ const game = [
   'postcards',
   'solar',
   'flight',
+  'swoop',
+  'hearts',
   'galaxy',
   'beacon',
   'signals',
@@ -51,6 +53,8 @@ const bundle = {
   ),
   frames: Array.from({ length: 72 }, (_, i) => data('pippa/' + String(i).padStart(2, '0') + '.webp')),
   anchors: JSON.parse(bytes('assets/turn/anchors.json')),
+  bankPoses: JSON.parse(bytes('assets/swoop/anchors.json')),
+  banks: Array.from({ length: 17 }, (_, i) => data('swoop/' + String(i).padStart(2, '0') + '.webp')),
   turns: Array.from({ length: 9 }, (_, i) => data('turn/0' + i + '.webp')),
 };
 const html = source('game.html')
@@ -67,7 +71,9 @@ const html = source('game.html')
       '\n' +
       source('story.css') +
       '\n' +
-      source('post.css'),
+      source('post.css') +
+      '\n' +
+      source('actions.css'),
   )
   .replace('@@bundle@@', () => JSON.stringify(bundle))
   .replace('@@code@@', () => game)

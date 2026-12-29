@@ -32,6 +32,10 @@ pub struct Pilot {
     pub event: i32 = 0
     pub source: i32 = 0
     pub smashed: i32 = 0
+    pub z: f32 = 0.0
+    pub lift: f32 = 0.0
+    pub reload: f32 = 0.0
+    pub skimmed: i32 = 0
 }
 
 @repr(C)
@@ -129,6 +133,7 @@ priv fn steer(pos: f32, speed: f32, thrust: f32, low: f32, high: f32) -> f32 {
 
 priv fn accelerate(mut p: Pilot, dx: f32, dy: f32, dash: bool) {
     p.time += DT
+    depth_step(mut p)
     p.shield = std.f32.clamp(p.shield - DT, 0.0, 2.0)
     p.dash = std.f32.clamp(p.dash - DT, 0.0, 0.6)
     if dash && p.charge >= 1.0 {
@@ -212,7 +217,13 @@ pub fn step(mut p: Pilot, mut map: Chart, dx: f32, dy: f32, dash: bool) {
             if kind == 2 && p.shield > 0.0 && p.dash == 0.0 { continue }
             let reach = if kind == 2 { 26.0 } else if p.dash > 0.0 { 96.0 } else { 48.0 }
             let radius = map.bodies[i].radius + reach
-            if x*x + y*y < radius*radius {
+            // The mail tractor still picks up stamps and stars from either side.
+            let dz: f32 = if kind == 2 { p.z } else { 0.0 }
+            let d = x*x+y*y
+            if d < radius*radius && d+dz*dz >= radius*radius && p.dash <= 0.0 {
+                if clean_pass(mut p,i.to_i32()) { return }
+            }
+            if d + dz*dz < radius*radius {
                 map.bodies[i].kind = -kind
                 p.source = i.to_i32()
                 contact(mut p, kind)

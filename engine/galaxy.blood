@@ -119,6 +119,7 @@ priv fn sol_chart(mut m: Chart, mut j: Journey) {
 // stronger than the drag on release. The damped outer rim curves you back in.
 priv fn free_steer(mut p: Pilot, m: Chart, mut j: Journey, dx: f32, dy: f32, dash: bool) {
     p.time += DT
+    depth_step(mut p)
     ship_clocks(mut p,mut j)
     p.dash = std.f32.clamp(p.dash-DT, 0.0, 0.6)
     j.warp = std.f32.clamp(j.warp-DT, 0.0, 2.0)
@@ -328,7 +329,12 @@ priv fn travel(mut p: Pilot, mut m: Chart, mut j: Journey, dx: f32, dy: f32, das
         } else if what == 9 { 0.0 } else if what == 6 { 20.0 } else if hot { 62.0 } else { 23.0 }
         // Dot nets stars that would just miss Skylark's wing.
         if what == 1 && j.story.step > 0 { reach += 44.0 }
-        if d > (reach+r)*(reach+r) { continue }
+        let dz: f32 = if what == 2 || what == 7 { p.z } else { 0.0 }
+        let range = (reach+r)*(reach+r)
+        if d+dz*dz > range {
+            if !hot && d <= range && clean_pass(mut p,i.to_i32()) { return }
+            continue
+        }
         if what == 9 {
             if j.ride >= 0 { continue }
             if j.warp > 0.0 {

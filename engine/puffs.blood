@@ -1,0 +1,149 @@
+namespace starpost
+
+// Heart puffs use world coordinates in both modes. The rack belongs to
+// this flight, separate from the chart's persistent pickups and hazards.
+@repr(C)
+pub struct Puff {
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+    pub z: f32 = 0.0
+    pub vx: f32 = 0.0
+    pub vy: f32 = 0.0
+    pub life: f32 = 0.0
+    pub age: f32 = 0.0
+    pub target: i32 = -1
+}
+
+@repr(C)
+pub struct Puffs {
+    pub cooldown: f32 = 0.0
+    pub hit_x: f32 = 0.0
+    pub hit_y: f32 = 0.0
+    pub hit_radius: f32 = 0.0
+    pub fired: i32 = -1
+    pub hit: i32 = -1
+    pub target: i32 = -1
+    pub hits: i32 = 0
+    pub shots: [Puff;4] = [Puff {},Puff {},Puff {},Puff {}]
+}
+
+priv const PUFF_PERIOD: f32 = 0.27
+priv const PUFF_SPEED: f32 = 1510.0
+priv const PUFF_LIFE: f32 = 0.69
+
+@export("post_puffs_bytes")
+pub fn puffs_bytes() -> u32 { std.mem.size_of<Puffs>().to_u32() }
+
+@export("post_puffs_reset")
+pub fn reset_puffs(mut rack: Puffs) { rack = Puffs {} }
+
+// Prefer a threatening rock on the actual flight path over one off the
+// bow. This matters when Pippa has rotated but still has sideways drift.
+priv fn seek_rock(m: Chart, rack: Puffs, x: f32, y: f32, vx: f32, vy: f32, ax: f32, ay: f32) -> i32 {
+    let v2 = dist_sq(vx,vy)
+    let best: f32 = 9999.0
+    let target: i32 = -1
+    for i in 0..648 {
+        let b = m.bodies[i]
+        if b.kind != 2 { continue }
+        let dx = b.x-x
+        let dy = b.y-y
+        let d2 = dist_sq(dx,dy)
+        if d2 > 930.0*930.0 { continue }
+        let d = std.f32.sqrt(d2)
+        let ahead = dx*ax+dy*ay
+        let along = dx*vx+dy*vy
+        let cross = dx*vy-dy*vx
+        let width = b.radius+58.0
+        let threat = v2 > 10000.0 && along > 0.0 && cross*cross < width*width*v2
+        if !threat && ahead < 0.48*d && d > b.radius+88.0 { continue }
+        let taken = false
+        for k in 0..4 {
+            if rack.shots[k].life > 0.0 && rack.shots[k].target == i.to_i32() { taken = true }
+        }
+        if taken { continue }
+        // Brush past a flank to let a point-blank shot rescue the pilot.
+        let cost = if d < b.radius+88.0 { d-b.radius } else if threat { d+120.0 }
+            else { d+460.0+1.6*std.f32.abs(dx*ay-dy*ax) }
+        if cost < best {
+            best = cost
+            target = i.to_i32()
+        }
+    }
+    target
+}
+
+priv fn fly_puff(mut p: Pilot, mut m: Chart, mut rack: Puffs, k: u64) {
+    let s = rack.shots[k]
+    if s.life <= 0.0 { return }
+    // A lock steers in all three dimensions. Allow the leading shot to
+    // vanish into another rock without pulling the next shot backwards.
+    if s.target >= 0 && m.bodies[s.target.to_u64()].kind != 2 { s.target = -1 }
+    if s.target >= 0 {
+        let b = m.bodies[s.target.to_u64()]
+        let dx = b.x-s.x
+        let dy = b.y-s.y
+        let distance = std.f32.sqrt(dist_sq(dx,dy)+s.z*s.z)
+        let rate = PUFF_SPEED/std.f32.clamp(distance,PUFF_SPEED*DT,2000.0)
+        s.vx = dx*rate
+        s.vy = dy*rate
+        s.z -= s.z*rate*DT
+    } else {
+        s.z -= s.z*DT*8.0
+    }
+    s.x += s.vx*DT
+    s.y += s.vy*DT
+    s.age += DT
+    s.life = std.f32.clamp(PUFF_LIFE-s.age,0.0,PUFF_LIFE)
+    for i in 0..648 {
+        let b = m.bodies[i]
+        if b.kind != 2 { continue }
+        let r = b.radius+20.0
+        if dist_sq(b.x-s.x,b.y-s.y)+s.z*s.z > r*r { continue }
+        // Only ordinary rocks turn into confetti. Keep quest events,
+        // boost, combo and cargo independent of this shot.
+        m.bodies[i].kind = -2
+        rack.hit = i.to_i32()
+        rack.hits += 1
+        rack.hit_x = b.x
+        rack.hit_y = b.y
+        rack.hit_radius = b.radius
+        s.life = 0.0
+        s.target = -1
+        p.score += 100
+        p.smashed += 1
+        break
+    }
+    rack.shots[k] = s
+}
+
+// Run just before each flight tick, so a last-second shot wins contact.
+// The renderer can read the muzzle and impact flags even when the regular
+// flight tick also picks up a star or delivers a letter.
+@export("post_fire")
+pub fn fire_puffs(mut p: Pilot, mut m: Chart, mut rack: Puffs, free: bool, held: bool,
+                  aim_x: f32, aim_y: f32, z: f32) {
+    rack.fired = -1
+    rack.hit = -1
+    rack.hits = 0
+    if p.state != 0 { return }
+    rack.cooldown = std.f32.clamp(rack.cooldown-DT,0.0,PUFF_PERIOD)
+    let x = if free { p.x } else { p.x+p.scroll }
+    let vx = if free { p.vx } else { p.vx+p.speed }
+    let len = std.f32.sqrt(dist_sq(aim_x,aim_y))
+    let ax: f32 = if len > 0.01 { aim_x/len } else { 1.0 }
+    let ay: f32 = if len > 0.01 { aim_y/len } else { 0.0 }
+    rack.target = seek_rock(m,rack,x,p.y,vx,p.vy,ax,ay)
+    if held && rack.cooldown <= 0.0 {
+        for k in 0..4 {
+            if rack.fired >= 0 || rack.shots[k].life > 0.0 { continue }
+            let drift: f32 = if free { 0.0 } else { p.speed }
+            rack.shots[k] = Puff { x:x+ax*57.0, y:p.y+ay*57.0, z:z,
+                vx:ax*PUFF_SPEED+drift, vy:ay*PUFF_SPEED, life:PUFF_LIFE, target:rack.target }
+            rack.fired = k.to_i32()
+            rack.cooldown = PUFF_PERIOD
+        }
+    }
+    for k in 0..4 { fly_puff(mut p,mut m,mut rack,k) }
+    if rack.target == rack.hit { rack.target = -1 }
+}

@@ -140,7 +140,7 @@ function message(text, duration = 1.6) {
 function onTick() {
   const { x, y, event, source, hearts, combo } = ship;
   const award = ship.award - (free ? trip.bonus + job.pay : 0);
-  if (event === 0) return;
+  if (event === 0 || event === 20) return;
   const a = source * 6,
     px = field[a] - ship.scroll,
     py = field[a + 1];
@@ -223,6 +223,13 @@ function drawEffects() {
   c.restore();
   c.globalAlpha = 1;
 }
+function classicRock(n, x, y, r, t) {
+  c.save();
+  c.translate(x, y);
+  c.rotate(n * 3.19 + t * (n % 2 ? 0.37 : -0.46));
+  sprite(art['rock' + ((n + Math.floor(n / 3)) % 3)], 0, 0, r * 2.39);
+  c.restore();
+}
 function drawField() {
   const t = ship.time,
     width = viewWidth() + offset;
@@ -256,12 +263,7 @@ function drawField() {
         c.stroke();
         c.restore();
       }
-      c.save();
-      c.translate(x, y);
-      const n = a / 6;
-      c.rotate(n * 3.19 + t * (n % 2 ? 0.37 : -0.46));
-      sprite(art['rock' + ((n + Math.floor(n / 3)) % 3)], 0, 0, r * 2.39);
-      c.restore();
+      classicRock(a / 6, x, y, r, t);
     } else if (type === 3) {
       halo(x, y, 89, '#ffdc68', 0.76);
       gleam(x - 35, y - 30, 15);
@@ -274,6 +276,7 @@ function drawField() {
   }
 }
 function updateHUD() {
+  updateActions();
   const { score, combo, hearts, stamps, sector, scroll, charge, time } = ship;
   const now = [score, hearts, sector, combo, stamps].join();
   if (hudState !== now) {
@@ -307,9 +310,10 @@ function updateHUD() {
     caption = coarse
       ? 'Drag to steer  •  Tap Star dash to boost'
       : 'Arrow keys or WASD to steer  •  Space to dash';
-  if (scroll > 2990 && scroll + ship.x < 3960 && ship.charge === 1)
-    caption = coarse ? 'Tap Star dash to smash through!' : 'Press Space to smash through!';
+  if (scroll > 2990 && scroll + ship.x < 3960 && kind[28 * 18 + 5] === 2 && ship.charge === 1)
+    caption = coarse ? 'Hold Heart pop or tap Star dash' : 'X for hearts  •  Space to smash through';
   if (scroll > 6550 && scroll + ship.x < 7370) caption = 'Catch the stamp to refill a heart!';
+  if (rockWarning()) caption = rockHint();
   if (time < msgTime) caption = msg;
   if ($('hint').textContent !== caption) $('hint').textContent = caption;
 }
@@ -337,14 +341,17 @@ function flyArt() {
   }
   c.translate(-offset, 0);
   if (!free) {
+    drawLiftWake();
     drawField();
+    drawPuffs();
     drawEffects();
   }
   const boost = clamp(ship.dash * 6),
     spawn = ease((1.06 - t) / 1.06);
-  const x = mix(free ? v * 0.5 : ship.x, offset + v * 0.324, w) - 210 * spawn + boost * 24;
-  const y = mix(free ? 360 : ship.y, 352, w) + 4 * Math.sin((t + ending) * 3);
-  const size = 164 + boost * 15 + 162 * w + spawn * 68;
+  const projection = free || arriving ? { x: ship.x, y: ship.y, scale: 1 } : shipProjection(ship.x, ship.y);
+  const x = mix(free ? v * 0.5 : projection.x, offset + v * 0.324, w) - 210 * spawn + boost * 24;
+  const y = mix(free ? 360 : projection.y, 352, w) + 4 * Math.sin((t + ending) * 3);
+  const size = (164 + boost * 15 + 162 * w + spawn * 68) * projection.scale;
   if (ship.shield > 0 && !arriving) {
     c.save();
     c.strokeStyle = '#8de9ff';
@@ -356,7 +363,12 @@ function flyArt() {
     halo(x, y, 99, '#44e9fe', 0.4);
     c.restore();
   }
-  pippa(x, y, size, mix(0.27 + (free ? 0 : cam.pitch), 0.04, w) - 0.14 * spawn, boost, t + ending);
+  c.save();
+  c.translate(x, y);
+  if (free || arriving || !drawBank(size, cam.pitch - 0.057, boost, 1))
+    pippa(0, 0, size, mix(0.27 + (free ? 0 : cam.pitch), 0.04, w) - 0.14 * spawn, boost, t + ending);
+  c.restore();
+  if (!free && !arriving) drawOverpass();
   if (free && ending < 0.5) {
     c.fillStyle = 'rgba(255,235,174,' + (1 - ending * 2) + ')';
     c.fillRect(0, -H / s, v, (2 * H) / s);
@@ -384,6 +396,7 @@ function flyArt() {
     }
   }
   c.restore();
+  if (!arriving) nearStars();
   if (flash > 0.004) {
     c.fillStyle = 'rgba(255,77,39,' + flash + ')';
     c.fillRect(0, 0, W, H);

@@ -1,0 +1,184 @@
+/* Keep the same buttons under the pilot's thumbs when an orbit is offered. */
+#flightActions {
+  position: absolute;
+  right: 2.1em;
+  bottom: 1.6em;
+  display: grid;
+  grid-template-columns: 12.35em 13.4em;
+  grid-template-rows: 2.86em 3.28em;
+  gap: 0.55em;
+  pointer-events: none;
+}
+#flightActions button {
+  position: static;
+  min-width: 0;
+  height: 100%;
+  pointer-events: auto;
+  padding: 0 0.45em;
+  gap: 0.46em;
+  font-size: 1em;
+  border-radius: 3em;
+  white-space: nowrap;
+}
+#flightActions svg {
+  pointer-events: none;
+}
+#flightActions kbd {
+  font-size: 0.8em;
+  border: 1px solid currentColor;
+  border-radius: 0.32em;
+  padding: 0.14em 0.35em;
+}
+#flightActions kbd + kbd {
+  margin-left: -0.2em;
+}
+#thrust {
+  grid-area: 2/2;
+}
+#rideAction {
+  grid-area: 1/1;
+}
+#flightActions #rideAction {
+  font-size: 0.91em;
+}
+#shoot {
+  grid-area: 1/2;
+}
+#swoop {
+  grid-area: 2/1;
+}
+#swoop,
+#shoot {
+  box-shadow:
+    inset 0 0 0.5em #bedbff14,
+    0 0.2em 0.5em #0005;
+  border: 1px solid;
+}
+#swoop {
+  --ready: 1;
+  background: #191c47ec;
+  color: #dec9ff;
+  border-color: #ba9eff;
+}
+#swoop svg {
+  width: 1.75em;
+  height: 1.55em;
+}
+#swoop small {
+  display: block;
+  margin-top: 0.22em;
+  height: 0.24em;
+  background: linear-gradient(to right, #cfadff calc(var(--ready) * 100%), #51487a calc(var(--ready) * 100%));
+  border-radius: 1em;
+}
+#shoot {
+  color: #ffcade;
+  background: #311838ed;
+  border-color: #ff93b9;
+}
+#shoot svg {
+  width: 2.1em;
+  height: 1.7em;
+}
+#shoot.active,
+#shoot:active {
+  background: #832559;
+  border-color: #ffe4c7;
+  color: #fff5da;
+  box-shadow:
+    0 0 1em #ff6596a1,
+    inset 0 0 0.8em #ff6d9e80;
+}
+@media (pointer: coarse) {
+  #flightActions kbd {
+    display: none;
+  }
+}
+@media (min-aspect-ratio: 11/10) {
+  #diary {
+    bottom: 6.48em;
+  }
+  #telemetry {
+    top: 5em;
+    bottom: auto;
+  }
+  body[data-mode='open'] #hud:has(#rideAction:not([hidden])) #hint,
+  #hud #hint {
+    bottom: 1.85em;
+    left: 43%;
+    max-width: 40%;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.18;
+  }
+}
+@media (min-aspect-ratio: 11/10) and (pointer: coarse) {
+  #flightActions {
+    font-size: 1.2em;
+    grid-template-columns: 9.75em 10em;
+    grid-template-rows: repeat(2, max(40px, 3.3em));
+    right: 1.5em;
+    bottom: 1.3em;
+  }
+}
+@media (max-aspect-ratio: 11/10) {
+  #hud {
+    --action-height: max(44px, 51 * var(--u));
+  }
+  #flightActions {
+    bottom: 4%;
+    right: 0.85em;
+    grid-template-columns: repeat(2, 6em);
+    grid-template-rows: repeat(2, var(--action-height));
+    gap: 0.4em;
+  }
+  #hud #flightActions button {
+    font-size: 0.82em;
+    gap: 0.26em;
+    padding: 0 0.3em;
+  }
+  #flightActions kbd {
+    display: none;
+  }
+  #flightActions #thrust span {
+    font-size: 1em;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  #hud #flightActions #rideAction {
+    white-space: normal;
+    line-height: 1.02;
+  }
+  #flightActions #shoot svg {
+    width: 1.9em;
+  }
+  #atlas,
+  #lens {
+    font-size: 0.9em;
+    bottom: 4.5%;
+    left: 8.8em;
+  }
+  #lens {
+    left: 11.8em;
+  }
+  body[data-mode='open'] #hud:has(#rideAction:not([hidden])) #hint,
+  #hud #hint {
+    bottom: calc(4% + var(--action-height) * 2 + 1.4em);
+    width: max-content;
+    max-width: 92%;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.15;
+  }
+  #hud:has(#rideAction:not([hidden])) #telemetry,
+  #hud #telemetry {
+    top: auto;
+    bottom: calc(4% + var(--action-height) * 2 + 4.65em);
+  }
+}
+/* Leave a little room outside the expanded help panel. */
+@media (min-aspect-ratio: 11/10) {
+  #card:has(.objective) {
+    font-size: 0.94em;
+  }
+}

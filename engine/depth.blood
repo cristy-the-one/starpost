@@ -1,0 +1,56 @@
+namespace starpost
+
+// The mail route is z=0. A short burn normal to it gives a parabolic
+// crossing. No steering impulse is taken out of the orbital plane.
+priv const CROSSING: f32 = 1.12
+priv const HEIGHT: f32 = 225.0
+priv const READY_TIME: f32 = 1.8
+
+@export("post_swoop")
+pub fn swoop(mut p: Pilot, direction: i32) -> bool {
+    if p.state != 0 || p.reload > 0.0 || (direction != 1 && direction != -1) { return false }
+    p.skimmed = 0
+    p.reload = READY_TIME
+    p.lift = direction.to_f32()
+    true
+}
+
+priv fn depth_step(mut p: Pilot) {
+    if p.reload <= 0.0 { return }
+    p.reload = std.f32.clamp(p.reload-DT,0.0,READY_TIME)
+    let u = (READY_TIME-p.reload) / CROSSING
+    if u >= 1.0 {
+        p.z = 0.0
+        p.lift = 0.0
+    } else {
+        p.z = HEIGHT * p.lift * 4.0 * u * (1.0-u)
+    }
+}
+
+// Reward the first would-be collision avoided at speed, without consuming
+// the rock or any mission item. A dash smash is still worth more.
+priv fn clean_pass(mut p: Pilot, body: i32) -> bool {
+    if p.skimmed != 0 || p.speed < 120.0 || p.shield > 0.0 { return false }
+    p.skimmed = 1
+    p.event = 20
+    p.source = body
+    p.award = 200
+    p.score += 200
+    p.charge = 1.0
+    true
+}
+
+test "a swoop goes out and back, and must recharge before changing sides" {
+    let p = Pilot {}
+    assert !swoop(mut p, 0)
+    assert swoop(mut p, 1)
+    for _ in 0..67 { depth_step(mut p) }
+    assert p.z > 224.0 && p.z <= HEIGHT
+    assert !swoop(mut p, -1)
+    for _ in 0..69 { depth_step(mut p) }
+    assert p.z == 0.0 && p.lift == 0.0 && p.reload > 0.0
+    for _ in 0..85 { depth_step(mut p) }
+    assert swoop(mut p,-1)
+    depth_step(mut p)
+    assert p.z < 0.0
+}
