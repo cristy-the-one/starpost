@@ -1,0 +1,286 @@
+namespace starpost
+
+// Planet positions use world units. The force is central, with g = mu / r²
+// and a smooth cutoff so the open lanes and warp pools are still easy to fly.
+priv const SOI: f32 = 480.0
+priv const SKIM: f32 = 216.0
+priv const QUARTER: f32 = 1.570796327
+priv const TOP_SPEED: f32 = 1580.0
+
+priv fn smooth(x: f32) -> f32 {
+    let v = std.f32.clamp(x, 0.0, 1.0)
+    v*v*(3.0-2.0*v)
+}
+
+priv fn clear_arc(mut j: Journey) {
+    j.well = -1
+    j.arc = 0.0
+    j.lap = 0
+    j.pull = 0.0
+    j.trim = 0.0
+}
+
+priv fn clear_ride(mut j: Journey) {
+    j.ride = -1
+    j.rider = -1
+    j.release = 0
+}
+
+// Compare the fraction of a body's gravity radius, so a nearby moon
+// can win a conjunction with its much larger parent.
+priv fn orbit_target(p: Pilot, m: Chart) -> i32 {
+    let best: f32 = 1.35*1.35
+    let target: i32 = -1
+    for k in 0..26 {
+        if (k >= 2 && k < 15) || k == 23 || k == 24 { continue }
+        let b = m.bodies[k]
+        let rr = dist_sq(p.x-b.x,p.y-b.y)
+        if b.radius > 0.0 && rr <= best*b.radius*b.radius {
+            best = rr/(b.radius*b.radius)
+            target = k.to_i32()
+        }
+    }
+    target
+}
+
+@export("post_orbit")
+pub fn orbit_command(mut p: Pilot, m: Chart, mut j: Journey) {
+    if p.state != 0 { return }
+    if j.ride >= 0 {
+        j.release = 1
+        return
+    }
+    j.rider = orbit_target(p,m)
+    if j.rider < 0 { return }
+    if j.well != j.rider { clear_arc(mut j) }
+    j.ride = j.rider
+    j.release = 0
+    j.buffer = 0.0
+    // Cut motor power, keeping the incoming velocity and direction.
+    p.dash = 0.0
+    j.sling = 0.0
+}
+
+priv fn ride_throttle(mut j: Journey, len: f32, dash: bool) -> f32 {
+    let stick = std.f32.clamp(len,0.0,1.0)
+    if j.ride < 0 { return stick }
+    if dash { j.release = 2 }
+    // Queue an early tap until the normal slingshot has charged. Only a
+    // Space launch reads the stick; a second orbit tap follows the tangent.
+    j.buffer = 0.0
+    if j.release != 0 && std.f32.abs(j.arc) >= QUARTER {
+        j.buffer = 0.15
+        if j.release == 2 { return stick }
+    }
+    0.0
+}
+
+// In coasting flight the stabilisers bleed off radial oscillation. The
+// engines can feed energy into a bank, increasing the orbital speed without
+// a discontinuous jump. Steering returns control of both axes to the pilot.
+priv fn planet_step(mut p: Pilot, mut j: Journey, rx: f32, ry: f32, d: f32,
+                    throttle: f32, world: i32) {
+    let moon = world >= 18 && world <= 22
+    let hole = world == 23 || world == 24
+    let scale: f32 = if moon { 0.51 } else if world == 25 { 1.12 } else { 1.0 }
+    let mu: f32 = if moon { 18300000.0 } else if hole { 165000000.0 }
+        else if world == 25 { 150000000.0 } else if world == 1 || world == 17 { 113000000.0 }
+        else if world == 16 { 74000000.0 } else { 90000000.0 }
+    let nx = rx/d
+    let ny = ry/d
+    let radial = nx*p.vx + ny*p.vy
+    let cross = nx*p.vy - ny*p.vx
+    let spin: f32 = if cross < 0.0 { -1.0 } else { 1.0 }
+    let circular = std.f32.sqrt(mu/d)
+    let motor = if p.dash > 0.0 || j.sling > 0.0 { 1.0 } else { throttle }
+    let gravity = (mu/(d*d))*j.pull
+    let inward = gravity*(1.0 - 0.52*motor)
+    let along: f32 = 0.0
+    let turns = std.f32.abs(j.arc)/TAU
+    let coast = smooth((435.0-d/scale)/95.0) * (1.0-motor)
+    // Keep the sign of the player's approach, even on a very shallow pass.
+    // The atmosphere redirects a head-on plunge instead of sticking the
+    // rocket to the surface or allowing it to shoot through the core.
+    if !hole && d < 270.0*scale && radial < 0.0 && motor < 0.5 {
+        let bank = smooth((270.0-d/scale)/52.0)
+        along += spin * bank * (circular - std.f32.abs(cross)) * 11.0
+    }
+    let orbit = if hole { coast * smooth((std.f32.abs(cross)-48.0)/115.0) }
+        else { coast * smooth((std.f32.abs(cross)-105.0*scale)/(210.0*scale)) }
+    if j.ride == world {
+        // Cancel only the radial drift in this moving frame. A damped
+        // approach and separate tangential thrust let even a head-on dive
+        // curl into orbit without snapping the ship to a fixed position.
+        let approach = std.f32.clamp((d-292.0*scale)*3.2,-420.0,510.0)
+        let target = circular + std.f32.clamp(turns,0.0,2.5)*112.0*scale
+        inward = cross*cross/d + (radial+approach)*10.0
+        along = (spin*target-cross)*6.0
+        orbit = 1.0
+    } else if orbit > 0.0 {
+        let engine = std.f32.clamp(turns, 0.0, 2.5) * 112.0*scale
+        let target = circular + engine
+        along += (target*spin - cross)*orbit*3.2
+        let centripetal = (target*target - circular*circular)/d
+        inward += (centripetal + radial*5.4 + (d-292.0*scale)*9.0) * orbit
+        if hole {
+            // Each pass sheds angular momentum. Fire on the tangent
+            // while there is still time, or fall through to the twin.
+            inward += 565.0 * turns*turns * orbit
+            along -= cross * orbit * 0.16
+        }
+    }
+    j.trim = orbit
+    p.vx += DT * (-nx*inward - ny*along)
+    p.vy += DT * (-ny*inward + nx*along)
+    // Predict the next surface crossing. A glancing impact slides along
+    // the atmosphere. Only the inward part of velocity is deflected.
+    let vr = nx*p.vx + ny*p.vy
+    let limit = (SKIM*scale-d)/DT
+    if !hole && vr < limit {
+        let vt = nx*p.vy - ny*p.vx
+        let kinetic = std.f32.sqrt(0.73*vr*vr+vt*vt)
+        let deflect = (kinetic-std.f32.abs(vt))*spin
+        p.vx += nx*(limit-vr) - ny*deflect
+        p.vy += ny*(limit-vr) + nx*deflect
+    }
+    // Count signed travel, not the ship's facing. Reversals unwind the
+    // current loop. A repeated arc cannot earn the same lap twice.
+    if j.sling <= 0.0 {
+        j.arc += (nx*p.vy-ny*p.vx)*DT/d
+        if std.f32.abs(j.arc) >= QUARTER { p.charge = 1.0 }
+        let lap = (std.f32.abs(j.arc)/TAU).to_i32()
+        if lap > j.lap {
+            j.lap = lap
+            j.loops += 1
+            if j.system == 0 && world == 0 && lap > j.blue_best { j.blue_best = lap }
+            if j.system == 0 && world == 1 && lap > j.red_best { j.red_best = lap }
+            let bit: i32 = 1 << world
+            let paid = if lap == 1 { j.once } else if lap == 2 { j.twice } else { j.thrice }
+            if lap <= 3 && (paid & bit) == 0 {
+                j.bonus = 500*lap
+                if lap == 1 {
+                    j.once = j.once | bit
+                    if moon { j.aurora = 4.0 }
+                }
+                if lap == 2 { j.twice = j.twice | bit }
+                if lap == 3 { j.thrice = j.thrice | bit }
+            }
+        }
+    }
+}
+
+priv fn propulsion(mut p: Pilot, mut j: Journey, throttle: f32, trigger: bool) {
+    let unlocked = std.f32.abs(j.arc) >= QUARTER
+    if trigger && unlocked {
+        // A burn on the tangent spends the energy built up in the turn.
+        // Leave the stick alone for a natural exit, or aim it deliberately.
+        let power = std.f32.clamp(std.f32.abs(j.arc)/TAU, 0.0, 2.0)
+        let impulse = 1060.0 + power*240.0
+        if j.well == 23 || j.well == 24 { impulse = 2020.0 }
+        else if (j.seals & 32) != 0 || j.well == 17 { impulse *= 1.22 }
+        if throttle < 0.025 && p.speed > 15.0 {
+            j.aim_x = p.vx/p.speed
+            j.aim_y = p.vy/p.speed
+        }
+        p.vx = j.aim_x*impulse
+        p.vy = j.aim_y*impulse
+        j.launches += 1
+        // Two turns store enough fuel to cross an interplanetary lane.
+        j.sling = 0.97 + 0.58*power
+        j.arc = 0.0
+        j.lap = 0
+        j.trim = 0.0
+    } else if trigger {
+        j.sling = 0.0
+        p.vx = p.vx * 0.24 + j.aim_x*755.0
+        p.vy = p.vy * 0.24 + j.aim_y*755.0
+    }
+    if j.sling > 0.0 {
+        // Preserve the burn between planets. Steering can still bend the
+        // trajectory. An opposite input acts like an intentional airbrake.
+        let v = std.f32.sqrt(dist_sq(p.vx,p.vy))
+        let brake = throttle > 0.3 && (p.vx*j.aim_x+p.vy*j.aim_y) < -0.5*v
+        if !brake {
+            let aim = throttle*3.9
+            p.vx += DT*(aim*(j.aim_x*v-p.vx)-p.vx*0.18)
+            p.vy += DT*(aim*(j.aim_y*v-p.vy)-p.vy*0.18)
+            return
+        }
+        p.dash = 0.0
+        j.sling = 0.0
+    }
+    let dot = p.vx*j.aim_x + p.vy*j.aim_y
+    let speed: f32 = if j.aurora > 0.0 { 525.0 } else { 445.0 }
+    let goal = if p.dash > 0.0 { 715.0 + p.dash*515.0 } else { speed*throttle }
+    let grip: f32 = if p.dash > 0.0 { 5.2 } else if throttle <= 0.025 { 4.75*(1.0-j.pull) }
+        else if dot < -4.0 { 10.0 } else { 6.8 - 1.8*j.pull }
+    p.vx += (goal*j.aim_x-p.vx)*DT*grip
+    p.vy += (goal*j.aim_y-p.vy)*DT*grip
+}
+
+priv fn flight_forces(mut p: Pilot, m: Chart, mut j: Journey, throttle: f32, trigger: bool) {
+    let planet: i32 = -1
+    let x: f32 = 0.0
+    let y: f32 = 0.0
+    let d: f32 = SOI
+    let best: f32 = 1.0
+    j.bonus = 0
+    j.sling = std.f32.clamp(j.sling-DT, 0.0, 2.13)
+    for k in 0..26 {
+        if k >= 2 && k < 15 { continue }
+        let b = m.bodies[k]
+        let rx = p.x-b.x
+        let ry = p.y-b.y
+        let rr = dist_sq(rx,ry)
+        if rr < best*b.radius*b.radius {
+            best = rr/(b.radius*b.radius)
+            x = rx
+            y = ry
+            planet = k.to_i32()
+            d = std.f32.clamp(std.f32.sqrt(rr),1.0,b.radius)
+        }
+    }
+    if j.ride >= 0 {
+        let b = m.bodies[j.ride.to_u64()]
+        planet = j.ride
+        x = p.x-b.x
+        y = p.y-b.y
+        d = std.f32.clamp(std.f32.sqrt(dist_sq(x,y)),1.0,2000.0)
+        best = 0.0
+    }
+    if planet != j.well { clear_arc(mut j) }
+    j.well = planet
+    j.pull = smooth((1.0-std.f32.sqrt(best))*6.0)
+    propulsion(mut p, mut j, throttle, trigger)
+    if trigger && j.ride >= 0 {
+        // Keep a purple pool from stealing the first second of the
+        // indicated flight path as we leave a planet's orbit.
+        j.warp = std.f32.clamp(j.warp,1.0,2.0)
+        j.ride = -1
+        j.release = 0
+    }
+    if planet >= 0 {
+        // Integrate in the moving body's frame. Translating through the
+        // system with a planet cannot itself add angular progress.
+        let b = m.bodies[planet.to_u64()]
+        p.vx -= b.home
+        p.vy -= b.sway
+        planet_step(mut p, mut j, x, y, d, throttle, planet)
+        p.vx += b.home
+        p.vy += b.sway
+        if throttle < 0.025 && p.dash <= 0.0 {
+            let v = std.f32.sqrt(dist_sq(p.vx,p.vy))
+            if v > 20.0 {
+                j.aim_x = p.vx/v
+                j.aim_y = p.vy/v
+            }
+        }
+    }
+    let v = std.f32.sqrt(dist_sq(p.vx,p.vy))
+    let max_speed: f32 = if (j.seals & 32) != 0 || v > TOP_SPEED && j.sling > 0.0 { 2040.0 } else { TOP_SPEED }
+    if v > max_speed {
+        p.vx *= max_speed/v
+        p.vy *= max_speed/v
+    }
+}
+

@@ -1,0 +1,68 @@
+#postTabs {
+  display: flex;
+  border-bottom: 1px solid #99502f45;
+  margin: -0.25em 0 0.61em;
+  gap: 0.35em;
+  font-size: 0.88em;
+  & button {
+    flex: 1;
+    color: #126279;
+    padding: 0.3em 0.48em;
+    border-radius: 0.6em 0.6em 0 0;
+  }
+  & button[aria-pressed='true'] {
+    background: #153d61;
+    color: #fff6d8;
+  }
+  & button:disabled {
+    color: #826b54;
+    cursor: default;
+    transform: none;
+    filter: none;
+  }
+  & button:focus-visible {
+    outline-color: #a53b20;
+    outline-offset: 1px;
+  }
+}
+#bookPage[data-part] {
+  & #dialogue p {
+    margin: 0.27em 0;
+  }
+  & small {
+    letter-spacing: 0.07em;
+  }
+}
+#bookPage[data-part='Reply'] #dialogue {
+  font:
+    italic 1.12em/1.26 Georgia,
+    serif;
+}
+#card:has(.answering) #secondary {
+  font-size: 1.04em;
+  color: #aefff9;
+  border: 1.5px solid #84fff1;
+  background: linear-gradient(180deg, #125579, #12375c);
+  border-radius: 3em;
+  height: 3.1em;
+  min-width: 17em;
+  justify-content: center;
+  text-decoration: none;
+  box-shadow: 0 0.2em #061932;
+}
+@media (max-aspect-ratio: 11/10) {
+  #card:has(#storybook) #secondary {
+    font-size: 0.97em;
+  }
+  #card:has(#storybook.answering) {
+    grid-template-columns: repeat(2, 12.95em);
+    & #secondary,
+    & #primary {
+      font-size: 0.94em;
+      min-width: 0;
+      width: 100%;
+      padding: 0.35em;
+      height: 3.34em;
+    }
+  }
+}

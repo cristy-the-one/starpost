@@ -1,0 +1,40 @@
+namespace starpost
+
+@repr(C)
+pub struct Forecast {
+    pub points: [Mark;16]
+}
+
+// Forecast a coasting capture or a launch. The scratch chart only needs
+// the moving wells, not the belts of pickups. Never touch the live pilot.
+@export("post_forecast")
+pub fn forecast(p: Pilot, m: Chart, j: Journey, mut line: Forecast, launch: bool) -> bool {
+    let probe = p.clone()
+    let sky = m.clone()
+    let course = j.clone()
+    course.count = 29
+    if !launch && course.ride < 0 && course.rider >= 0 {
+        if course.well != course.rider { clear_arc(mut course) }
+        course.ride = course.rider
+        course.buffer = 0.0
+        course.sling = 0.0
+        probe.dash = 0.0
+    }
+    // In a beacon job, test the tangent against the moving light.
+    let check = launch && j.job.kind == 4 && j.job.stage == 0 &&
+        j.system == j.job.system && j.well == j.job.world
+    let aligned = false
+    for k in 0..16 {
+        for h in 0..7 {
+            let fire = launch && k == 0 && h == 0
+            free_steer(mut probe,sky,mut course,0.0,0.0,fire)
+            update_system(mut sky,course,probe.time)
+            if check && !aligned && course.launches > j.launches {
+                let light = lighthouse(sky,j.job,probe.time)
+                aligned = separation_sq(probe,light) < LIGHT_REACH*LIGHT_REACH
+            }
+        }
+        line.points[k] = Mark { x:probe.x,y:probe.y }
+    }
+    aligned
+}

@@ -1,0 +1,159 @@
+namespace starpost
+
+// The bit number always names the letter's origin, even after the
+// recipient moves. Each recovered address and conversation survives a
+// change of assignment, system or seed.
+@repr(C)
+pub struct Postal {
+    pub focus: i32 = -1
+    pub system: i32 = -1
+    pub world: i32 = -1
+    pub located: i32 = 0
+    pub delivered: i32 = 0
+    pub answered: i32 = 0
+    pub replies: i32 = 0
+    pub choices: i32 = 0
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+    pub progress: f32 = 0.0
+    pub size: f32 = 0.0
+    pub wait: [f32;6] = [0.0,0.0,0.0,0.0,0.0,0.0]
+}
+
+@export("post_destination")
+pub fn address_system(id: i32) -> i32 {
+    if id == 0 { return 1 }
+    if id == 1 { return 2 }
+    if id == 2 { return 4 }
+    if id == 3 || id == 5 { return 0 }
+    if id == 4 { return 3 }
+    -1
+}
+
+@export("post_landmark")
+pub fn address_world(id: i32) -> i32 {
+    if id == 0 || id == 2 { return 0 }
+    if id == 1 || id == 4 { return 2 }
+    if id == 3 { return 16 }
+    if id == 5 { return 15 }
+    -1
+}
+
+priv fn postal_marker(mut a: Postal, m: Chart, t: f32) {
+    let b = m.bodies[a.world.to_u64()]
+    let i = a.focus
+    if (a.located & (1 << i)) == 0 {
+        a.x = b.x
+        a.y = b.y
+        a.size = if i == 1 { 245.0 } else if i == 4 { 250.0 } else { 520.0 }
+        return
+    }
+    // A neighbouring lane, turning with the landmark. The crossing angle
+    // drifts so the courier must lead the actual ship, not the last ping.
+    let radius: f32 = if i == 0 { 2420.0 } else if i == 1 { 1910.0 }
+        else if i == 2 { 2680.0 } else if i == 3 { 2460.0 }
+        else if i == 4 { 3490.0 } else { 2530.0 }
+    let scale = radius/std.f32.clamp(std.f32.sqrt(dist_sq(b.x,b.y)),1.0,5500.0)
+    let angle = 0.41 + 0.16*std.f32.sin(0.119*t+i.to_f32())
+    let cs = std.f32.cos(angle)
+    let sn = std.f32.sin(angle)
+    a.x = scale*(b.x*cs-b.y*sn)
+    a.y = scale*(b.x*sn+b.y*cs)
+    a.size = 182.0
+}
+
+@export("post_track")
+pub fn choose_letter(p: Pilot, m: Chart, mut j: Journey, id: i32) {
+    if id < -1 || id > 5 || p.state < 0 { return }
+    if id >= 0 {
+        let bit = 1 << id
+        if (j.story.letters & bit) == 0 || (j.post.delivered & bit) != 0 { return }
+    }
+    if j.post.focus != id { j.post.progress = 0.0 }
+    j.post.focus = id
+    j.post.system = address_system(id)
+    j.post.world = address_world(id)
+    if id >= 0 && j.system == j.post.system { postal_marker(mut j.post,m,p.time) }
+}
+
+@export("post_mail_restore")
+pub fn restore_post(p: Pilot, m: Chart, mut j: Journey, located: i32, delivered: i32,
+                    answered: i32, replies: i32, choices: i32, focus: i32) {
+    if p.time != 0.0 || j.story.step == 0 { return }
+    j.post.located = located & j.story.letters
+    j.post.delivered = delivered & j.post.located
+    j.post.answered = answered & j.post.delivered
+    j.post.replies = replies & j.post.answered
+    j.post.choices = choices & j.post.answered
+    for i in 0..6 {
+        let bit = 1 << i.to_i32()
+        if (j.post.answered & bit) != 0 && (j.post.replies & bit) == 0 { j.post.wait[i] = 12.0 }
+    }
+    choose_letter(p,m,mut j,focus)
+}
+
+@export("post_mail_wait")
+pub fn restore_wait(p: Pilot, mut j: Journey, id: i32, remaining: f32) {
+    if p.time != 0.0 || id < 0 || id > 5 || !(remaining > 0.0 && remaining <= 12.0) { return }
+    if j.post.wait[id.to_u64()] > 0.0 { j.post.wait[id.to_u64()] = remaining }
+}
+
+@export("post_answer")
+pub fn answer_letter(p: Pilot, mut j: Journey, id: i32, choice: i32) {
+    if p.state != 0 || id < 0 || id > 5 || choice < 0 || choice > 1 { return }
+    let bit = 1 << id
+    if (j.post.delivered & bit) == 0 || (j.post.answered & bit) != 0 { return }
+    j.post.answered = j.post.answered | bit
+    if choice == 1 { j.post.choices = j.post.choices | bit }
+    j.post.wait[id.to_u64()] = 12.0
+}
+
+priv fn postal_tick(mut p: Pilot, m: Chart, mut j: Journey, prev: i32, launches: i32) {
+    if j.post.answered != j.post.replies {
+        // A tunnel relays all pending messages, even during another job.
+        for n in 0..6 {
+            if j.post.wait[n] <= 0.0 { continue }
+            j.post.wait[n] -= DT
+            if j.post.wait[n] <= 0.0 || p.event == 11 {
+                j.post.wait[n] = 0.0
+                j.post.replies = j.post.replies | (1 << n.to_i32())
+            }
+        }
+    }
+    let id = j.post.focus
+    if id < 0 || p.state != 0 || j.post.system != j.system { return }
+    let bit = 1 << id
+    postal_marker(mut j.post,m,p.time)
+    let near = dist_sq(p.x-j.post.x,p.y-j.post.y) < j.post.size*j.post.size
+    if (j.post.located & bit) == 0 {
+        let ready = near
+        if id == 1 { ready = near && (p.dash > 0.0 || j.sling > 0.0) }
+        if id == 2 {
+            ready = j.well == j.post.world && std.f32.abs(j.arc) >= QUARTER
+            j.post.progress = if j.well == j.post.world { std.f32.clamp(std.f32.abs(j.arc)/QUARTER,0.0,1.0) } else { 0.0 }
+        }
+        if id == 3 { ready = prev == j.post.world && j.launches > launches }
+        if id == 4 {
+            if near && p.speed < 170.0 { j.post.progress += DT/0.75 }
+            ready = j.post.progress >= 1.0
+        }
+        if ready {
+            j.post.located = j.post.located | bit
+            j.post.progress = 1.0
+            postal_marker(mut j.post,m,p.time)
+        }
+        return
+    }
+    // Let a pickup resolve first. A handoff never replaces an existing
+    // gameplay event or forces the pilot to abandon a job.
+    if !near || p.event != 0 || (j.post.delivered & bit) != 0 { return }
+    j.post.delivered = j.post.delivered | bit
+    j.post.focus = -1
+    p.event = 19
+    p.source = id
+    p.award = 1800
+    p.score += 1800
+    p.charge = 1.0
+    if p.hearts < 3 { p.hearts += 1 }
+}
+

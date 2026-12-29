@@ -1,0 +1,413 @@
+namespace starpost
+
+// The same Pilot and Chart back the scrolling course and the open galaxy.
+// In open flight x/y are world coordinates. Nothing scrolls automatically.
+@repr(C)
+pub struct Journey {
+    pub aim_x: f32 = 1.0
+    pub aim_y: f32 = 0.0
+    pub song: f32 = 0.0
+    pub aurora: f32 = 0.0
+    pub warp: f32 = 0.0
+    pub buffer: f32 = 0.0
+    pub rings: i32 = 0
+    pub cores: i32 = 0
+    pub seals: i32 = 0
+    pub count: i32 = 0
+    pub portals: i32 = 0
+    pub seed: i32 = 0
+    pub arc: f32 = 0.0
+    pub pull: f32 = 0.0
+    pub trim: f32 = 0.0
+    pub sling: f32 = 0.0
+    pub peak: f32 = 0.0
+    pub well: i32 = -1
+    pub lap: i32 = 0
+    pub loops: i32 = 0
+    pub blue_best: i32 = 0
+    pub red_best: i32 = 0
+    pub launches: i32 = 0
+    pub bonus: i32 = 0
+    pub once: i32 = 0
+    pub twice: i32 = 0
+    pub thrice: i32 = 0
+    pub crystals: i32 = 0
+    pub tunnels: i32 = 0
+    pub visits: i32 = 0
+    pub system: i32 = 0
+    pub seen: i32 = 1
+    pub finds: i32 = 0
+    pub progress: f32 = 0.0
+    pub local_time: f32 = 0.0
+    pub rate: f32 = 1.0
+    pub strength: f32 = 0.0
+    pub ratio: f32 = 1.0
+    pub closing: f32 = 0.0
+    pub echo: f32 = 0.0
+    pub radio: i32 = -1
+    pub tuned: i32 = -1
+    pub passes: i32 = 0
+    pub ride: i32 = -1
+    pub release: i32 = 0
+    pub rider: i32 = -1
+    pub delivered: i32 = 0
+    pub job: Dispatch = Dispatch {}
+    pub story: Story = Story {}
+    pub post: Postal = Postal {}
+    pub pages: [Page; 6] = [Page {}, Page {}, Page {}, Page {}, Page {}, Page {}]
+}
+
+@export("post_journey_bytes")
+pub fn journey_bytes() -> u32 { std.mem.size_of<Journey>().to_u32() }
+
+priv const TAU: f32 = 6.28318530718
+priv fn dist_sq(dx: f32, dy: f32) -> f32 { dx * dx + dy * dy }
+
+priv fn place(mut m: Chart, i: i32, what: i32, x: f32, y: f32, size: f32) {
+    m.bodies[i.to_u64()] = Body { x: x, y: y, radius: size, home: x, sway: y, kind: what }
+}
+
+// Small, deterministic changes on each trip. The same seed replays the same sky.
+priv fn scatter(seed: i32, i: i32) -> f32 {
+    let a = (seed % 947) * 317 + (i % 677) * 859
+    let b = (a * 997 + 5159) % 49157
+    (((b / 2) * b) % 997).to_f32() / 997.0
+}
+
+priv fn orbits(mut m: Chart, t: f32) {
+    for k in 0..4 {
+        let i = k + 4
+        if m.bodies[i].kind <= 0 { continue }
+        let a = k.to_f32() * TAU / 4.0 + t * 0.18
+        m.bodies[i].x = m.bodies[0].x + std.f32.cos(a) * 345.0
+        m.bodies[i].y = m.bodies[0].y + std.f32.sin(a) * 250.0 - std.f32.cos(a) * 85.0
+    }
+    for k in 0..3 {
+        let i = k + 8
+        if m.bodies[i].kind <= 0 { continue }
+        let a = k.to_f32() * TAU / 3.0 - t * 0.27
+        m.bodies[i].x = m.bodies[1].x + std.f32.cos(a) * 316.0
+        m.bodies[i].y = m.bodies[1].y + std.f32.sin(a) * 266.0
+    }
+    if m.bodies[11].kind == 8 {
+        // A looping figure eight, with a pause at either end.
+        m.bodies[11].x = m.bodies[2].x + 356.0 * std.f32.sin(t * 0.71)
+        m.bodies[11].y = m.bodies[2].y + 168.0 * std.f32.sin(t * 1.42)
+    }
+}
+
+@export("post_explore")
+pub fn explore(mut p: Pilot, mut m: Chart, mut j: Journey, seed: i32) {
+    p = Pilot { x: 740.0, y: 0.0, speed: 0.0, sector: 3 }
+    j = Journey { seed: seed, count: 29 }
+    for k in 0..648 { m.bodies[k] = Body {} }
+    sol_chart(mut m,mut j)
+}
+
+priv fn sol_chart(mut m: Chart, mut j: Journey) {
+    // The first fifteen locations are the three regions, the mailbox, four
+    // rings, three cinders, the whale and the three linked warp pools.
+    place(mut m, 3, 13, 0.0, 0.0, 106.0)
+    for k in 0..4 { place(mut m, 4 + k.to_i32(), 6, 0.0, 0.0, 65.0) }
+    for k in 0..3 { place(mut m, 8 + k.to_i32(), 7, 0.0, 0.0, 58.0) }
+    place(mut m, 11, 8, 0.0, 0.0, 175.0)
+    populate(mut m,mut j)
+    orbits(mut m,0.0)
+}
+
+// Lateral thrust preserves a little drift through a turn. Reverse thrust is
+// stronger than the drag on release. The damped outer rim curves you back in.
+priv fn free_steer(mut p: Pilot, m: Chart, mut j: Journey, dx: f32, dy: f32, dash: bool) {
+    p.time += DT
+    ship_clocks(mut p,mut j)
+    p.dash = std.f32.clamp(p.dash-DT, 0.0, 0.6)
+    j.warp = std.f32.clamp(j.warp-DT, 0.0, 2.0)
+    j.buffer = if dash { 0.15 } else { std.f32.clamp(j.buffer-DT, 0.0, 0.15) }
+    let recharge: f32 = if (j.seals & 2) != 0 { 1.34 } else { 0.67 }
+    p.charge = std.f32.clamp(p.charge + DT * recharge, 0.0, 1.0)
+    let len = std.f32.sqrt(dx*dx + dy*dy)
+    let throttle = ride_throttle(mut j,len,dash)
+    if throttle > 0.025 {
+        j.aim_x = dx/len
+        j.aim_y = dy/len
+    }
+    let trigger = j.buffer > 0.0 && p.charge >= 1.0 && p.dash == 0.0
+    if trigger {
+        j.buffer = 0.0
+        p.charge = 0.0
+        p.dash = if j.system == 2 { 0.58 } else { 0.41 }
+        p.event = 5
+    }
+    flight_forces(mut p, m, mut j, throttle, trigger)
+    let radius = std.f32.sqrt(dist_sq(p.x,p.y))
+    if radius > RIM {
+        let force = (radius-RIM) * 31.0
+        let outward = std.f32.clamp((p.vx*p.x + p.vy*p.y)/radius, 0.0, 1200.0)
+        p.vx -= p.x/radius * DT * (force + outward*5.0)
+        p.vy -= p.y/radius * DT * (force + outward*5.0)
+    }
+    p.x += p.vx*DT
+    p.y += p.vy*DT
+    p.speed = std.f32.sqrt(dist_sq(p.vx,p.vy))
+    if p.speed > j.peak { j.peak = p.speed }
+}
+
+priv fn seal(mut p: Pilot, mut j: Journey, bit: i32) {
+    if (j.seals & bit) != 0 { return }
+    j.seals = j.seals | bit
+    p.stamps += 1
+    p.charge = 1.0
+    p.score += 1000
+    p.award += 1000
+    if p.hearts < 3 { p.hearts += 1 }
+}
+
+@export("post_roam")
+pub fn roam(mut p: Pilot, mut m: Chart, mut j: Journey, dx: f32, dy: f32, dash: bool) {
+    if p.state != 0 { return }
+    let prev = j.well
+    let launches = j.launches
+    travel(mut p, mut m, mut j, dx, dy, dash)
+    if p.state == 0 && j.job.kind > 0 { dispatch_tick(mut p,m,mut j,prev,launches) }
+    story_tick(mut p,mut m,mut j)
+    postal_tick(mut p,m,mut j,prev,launches)
+    p.award += j.bonus
+    p.score += j.bonus
+}
+
+// A transit ejects the courier toward the inner system, outside the
+// companion's gravity well. Neither tunnelling nor a flyby costs a heart.
+priv fn horizon(mut p: Pilot, mut m: Chart, mut j: Journey) -> bool {
+    let gate = m.bodies[3]
+    let secret = j.system == 1 && j.story.step >= 4 && gate.kind == 22 &&
+        j.ride < 0 && dist_sq(p.x-gate.x,p.y-gate.y) <= gate.radius*gate.radius
+    if !secret {
+        if j.well != 23 && j.well != 24 { return false }
+        let entry = m.bodies[j.well.to_u64()]
+        if dist_sq(p.x-entry.x,p.y-entry.y) > 112.0*112.0 { return false }
+    }
+    let other: i32 = if secret { 23 } else { 47-j.well }
+    cross_system(mut m,mut j,p.time,secret)
+    let exit = m.bodies[other.to_u64()]
+    j.aim_x = -exit.x/4990.0
+    j.aim_y = -exit.y/4990.0
+    p.x = exit.x + j.aim_x*566.0
+    p.y = exit.y + j.aim_y*566.0
+    p.vx = 1450.0*j.aim_x
+    p.vy = 1450.0*j.aim_y
+    p.speed = 1450.0
+    if p.speed > j.peak { j.peak = p.speed }
+    p.dash = 0.32
+    p.charge = 1.0
+    p.event = 11
+    p.source = other
+    p.sector = other
+    j.tunnels += 1
+    j.sling = 1.35
+    clear_arc(mut j)
+    clear_ride(mut j)
+    true
+}
+
+priv fn find_sector(p: Pilot, m: Chart) -> i32 {
+    let best: f32 = 1.0
+    let id: i32 = -1
+    for i in 0..26 {
+        if i >= 4 && i < 15 { continue }
+        let b = m.bodies[i]
+        if b.kind == 0 { continue }
+        let r: f32 = if i == 3 { 285.0 } else if i >= 18 && i <= 22 { 375.0 } else { 715.0 }
+        let d = dist_sq(p.x-b.x,p.y-b.y)/(r*r)
+        if d < best {
+            id = i.to_i32()
+            best = d
+        }
+    }
+    id
+}
+
+priv fn travel(mut p: Pilot, mut m: Chart, mut j: Journey, dx: f32, dy: f32, dash: bool) {
+    p.event = 0
+    p.award = 0
+    let previous = j.well
+    let launches = j.launches
+    free_steer(mut p, m, mut j, dx, dy, dash)
+    update_system(mut m,j,p.time)
+    j.rider = orbit_target(p,m)
+    if j.well >= 0 { j.visits = j.visits | (1 << j.well) }
+    let transit = horizon(mut p,mut m,mut j)
+    if m.bodies[11].kind == 14 {
+        // The whale follows the wake and floats alongside a hovering pilot.
+        let x = p.x - j.aim_x*117.0 + j.aim_y*66.0
+        let y = p.y - j.aim_y*117.0 - j.aim_x*66.0 + 13.0*std.f32.sin(3.0*p.time)
+        if transit {
+            m.bodies[11].x = x
+            m.bodies[11].y = y
+        }
+        m.bodies[11].x += (x - m.bodies[11].x) * DT * 5.7
+        m.bodies[11].y += (y - m.bodies[11].y) * DT * 5.7
+    }
+    if transit {
+        silence(mut j)
+        j.rate = clock_rate(p.speed,532.0)
+        return
+    }
+    receiver(p,m,mut j)
+    p.sector = if j.well >= 0 { j.well } else { find_sector(p,m) }
+    if j.system > 0 && research(mut p,mut m,mut j,previous,launches) { return }
+    if j.system == 0 && j.well == 15 && j.lap >= 1 && (j.seals & 8) == 0 {
+        p.source = 15
+        p.event = 12
+        j.aurora = 6.0
+        seal(mut p,mut j,8)
+        return
+    }
+    if j.system == 0 && previous == 17 && j.launches > launches && (j.seals & 32) == 0 {
+        p.source = 17
+        p.event = 12
+        seal(mut p,mut j,32)
+        return
+    }
+    if j.system == 0 && j.delivered == 0 && j.job.kind == 0 && p.stamps >= 3 && dist_sq(p.x-m.bodies[3].x,p.y-m.bodies[3].y) < 124.0*124.0 {
+        p.state = 1
+        j.delivered = 1
+        p.award = p.hearts*500 + std.f32.clamp(4200.0 - j.local_time*42.0, 0.0, 4200.0).to_i32()
+        p.score += p.award
+        p.dash = 0.0
+        return
+    }
+    let n: i32 = 4
+    while n < j.count {
+        let i = n.to_u64()
+        n += 1
+        let what = m.bodies[i].kind
+        if what <= 0 || what == 14 || what == 21 || (i >= 15 && i <= 25) { continue }
+        let x = m.bodies[i].x - p.x
+        let y = m.bodies[i].y - p.y
+        let d = dist_sq(x,y)
+        // The looking glass creates a second courier across the star.
+        if what == 1 && j.system == 3 && (j.finds & 256) != 0 {
+            let mirror = dist_sq(m.bodies[i].x+p.x,m.bodies[i].y+p.y)
+            if mirror < d { d = mirror }
+        }
+        let hot = p.dash > 0.0 || j.aurora > 0.0 || j.sling > 0.0 ||
+            (j.trim > 0.6 && p.speed >= 570.0)
+        let r = m.bodies[i].radius
+        if what == 2 && j.well >= 0 { continue }
+        if what == 16 {
+            if d > 104.0*104.0 { continue }
+            m.bodies[i].kind = -16
+            p.event = 13
+            p.source = i.to_i32()
+            p.award = 350
+            p.score += 350
+            p.charge = 1.0
+            j.crystals += 1
+            if j.crystals == 3 { seal(mut p,mut j,16) }
+            return
+        }
+        if what == 8 {
+            if j.song < 3.0 && d < r*r {
+                j.song += DT
+                if j.song >= 3.0 {
+                    j.song = 3.0
+                    p.event = 8
+                    p.source = 11
+                    m.bodies[11].kind = 14
+                    seal(mut p, mut j, 4)
+                    return
+                }
+            }
+            continue
+        }
+        // A ring or a cinder counts on a generous overlap. Ordinary rocks
+        // use the cockpit for damage and the whole bow during a dash.
+        let reach: f32 = if what == 1 {
+            if j.aurora > 0.0 { 185.0 } else if j.system == 1 { 150.0 } else if (j.seals & 1) != 0 { 142.0 }
+            else if p.dash > 0.0 { 112.0 } else { 64.0 }
+        } else if what == 9 { 0.0 } else if what == 6 { 20.0 } else if hot { 62.0 } else { 23.0 }
+        // Dot nets stars that would just miss Skylark's wing.
+        if what == 1 && j.story.step > 0 { reach += 44.0 }
+        if d > (reach+r)*(reach+r) { continue }
+        if what == 9 {
+            if j.ride >= 0 { continue }
+            if j.warp > 0.0 {
+                // Never ferry a stationary pilot back through the same gate.
+                if j.warp < 0.05 { j.warp = 0.05 }
+                continue
+            }
+            let target = 12 + (i-12+1)%3
+            p.x = m.bodies[target].x
+            p.y = m.bodies[target].y
+            if m.bodies[11].kind == 14 {
+                m.bodies[11].x = p.x - 100.0*j.aim_x
+                m.bodies[11].y = p.y - 100.0*j.aim_y
+            }
+            p.sector = target.to_i32()-12
+            p.charge = 1.0
+            clear_arc(mut j)
+            clear_ride(mut j)
+            silence(mut j)
+            j.warp = 1.7
+            j.portals += 1
+            p.event = 9
+            p.source = target.to_i32()
+            return
+        }
+        if what == 2 || what == 7 {
+            if hot {
+                p.smashed += 1
+                p.event = if what == 7 { 7 } else { 4 }
+                p.award = if what == 7 { 400 } else { 250 }
+                p.charge = 1.0
+                if what == 7 { j.cores += 1 }
+            } else {
+                if p.shield > 0.0 { continue }
+                if m.bodies[11].kind == 14 {
+                    m.bodies[11].kind = -14
+                    if what == 2 { m.bodies[i].kind = -2 }
+                    p.shield = if (j.seals & 16) != 0 { 2.85 } else { 1.75 }
+                    p.charge = 1.0
+                    p.event = 10
+                    p.source = i.to_i32()
+                    return
+                }
+                p.hearts -= 1
+                p.shield = if (j.seals & 16) != 0 { 2.85 } else { 1.75 }
+                p.event = 2
+                p.chain = 0
+                p.combo = 1
+                p.charge = 1.0
+                let knock = 310.0 / std.f32.clamp(std.f32.sqrt(d), 1.0, 150.0)
+                p.vx = -knock*x
+                p.vy = -knock*y
+                if p.hearts <= 0 { p.state = -1 }
+            }
+        } else if what == 6 {
+            j.rings += 1
+            p.event = 6
+            p.award = 300
+            p.charge = 1.0
+        } else {
+            p.stars += 1
+            p.chain += 1
+            p.combo = if p.chain > 18 { 4 } else { 1+(p.chain-1)/6 }
+            p.award = 50*p.combo
+            if j.echo > 0.0 { p.award *= 2 }
+            p.event = 1
+            p.charge = std.f32.clamp(p.charge+0.12,0.0,1.0)
+            if p.stars % 12 == 0 {
+                j.aurora = 4.0
+                if j.system == 4 && p.hearts < 3 { p.hearts += 1 }
+            }
+        }
+        p.source = i.to_i32()
+        p.score += p.award
+        if p.event != 2 || what != 7 { m.bodies[i].kind = -what }
+        if j.rings == 4 { seal(mut p, mut j, 1) }
+        if j.cores == 3 { seal(mut p, mut j, 2) }
+        return
+    }
+}
+
+

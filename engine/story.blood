@@ -1,0 +1,64 @@
+namespace starpost
+
+// The log is independent of the current route. Restoring Dot does not
+// grant stamps, restore a half-played job or change the flight score.
+@repr(C)
+pub struct Story {
+    pub step: i32 = 0
+    pub letters: i32 = 0
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+}
+
+priv fn lost_mail(mut j: Journey, t: f32) {
+    let a = phase(j.seed)+0.87+1.93*j.system.to_f32()+t*0.031
+    let r = 1220.0+94.0*(j.system%3).to_f32()
+    j.story.x = r*std.f32.cos(a)
+    j.story.y = r*std.f32.sin(a)
+}
+
+@export("post_story")
+pub fn restore_story(p: Pilot, mut j: Journey, step: i32, letters: i32) {
+    if p.time != 0.0 || j.system != 0 || step < 1 || step > 5 { return }
+    j.story.step = step
+    j.story.letters = letters & 63
+    lost_mail(mut j,p.time)
+}
+
+// A side trip or repeat never consumes the clue for the next chapter.
+priv fn story_tick(mut p: Pilot, mut m: Chart, mut j: Journey) {
+    let next = j.story.step+1
+    if p.state == 2 && j.job.kind == next {
+        if next < 5 || (j.job.system == 5 && j.job.world == 2) {
+            j.story.step = next
+            if next == 4 && j.system == 1 { firefly(mut m,j,p.time) }
+        }
+    }
+    if j.story.step == 0 { return }
+    lost_mail(mut j,p.time)
+    let bit = 1 << j.system
+    // Do not overwrite another pickup, a jump, or a job award.
+    if p.state != 0 || p.event != 0 || (j.story.letters & bit) != 0 { return }
+    if dist_sq(p.x-j.story.x,p.y-j.story.y) >= 156.0*156.0 { return }
+    j.story.letters = j.story.letters | bit
+    p.event = 18
+    p.source = j.system
+    p.award = 750
+    p.score += 750
+    if p.hearts < 3 { p.hearts += 1 }
+    p.charge = 1.0
+}
+
+// In Lumen only, the otherwise unused Home slot holds the Firefly Gate.
+// It has no gravity of its own. Its far end is Nightjar's Midnight.
+priv fn firefly(mut m: Chart,j: Journey,t: f32) {
+    if j.system != 1 || j.story.step < 4 { return }
+    m.bodies[3].kind = 22
+    m.bodies[3].radius = 186.0
+    circle(mut m,3,gate_angle(j)+TAU/2.0+0.52-t*0.012,2910.0,-0.012)
+}
+
+priv fn lantern_job(d: Dispatch) -> bool {
+    d.kind == 5 && d.system == 5 && d.world == 2
+}
+

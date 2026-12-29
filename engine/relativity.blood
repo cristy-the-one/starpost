@@ -1,0 +1,84 @@
+namespace starpost
+
+// The simulation is in system seconds. Instruments aboard Skylark count
+// proper time. Both curves deliberately use arcade flight scales.
+priv fn clock_rate(speed: f32, hole_distance: f32) -> f32 {
+    let fast = smooth((speed-1020.0)/750.0)
+    let deep = smooth((532.0-hole_distance)/374.0)
+    std.f32.clamp((1.0-0.54*fast)*(1.0-0.78*deep),0.22,1.0)
+}
+
+priv fn silence(mut j: Journey) {
+    j.radio = -1
+    j.tuned = -1
+    j.strength = 0.0
+    j.closing = 0.0
+    j.ratio = 1.0
+}
+
+// Choose a real transmitter in the current system, never the displacement
+// between a tunnel's entrance and its exit. A moon moves with its parent,
+// so the pilot and emitter must be compared in the same frame.
+priv fn receiver(p: Pilot, m: Chart, mut j: Journey) {
+    let locked = false
+    let nearest: i32 = -1
+    let best: f32 = 1.7*1.7
+    let depth: f32 = 532.0
+    for k in 0..26 {
+        if k >= 2 && k < 15 { continue }
+        let b = m.bodies[k]
+        if b.radius <= 0.0 { continue }
+        let rr = dist_sq(p.x-b.x,p.y-b.y)
+        if (k == 23 || k == 24) && rr < depth*depth { depth = std.f32.sqrt(rr) }
+        let relative = rr/(b.radius*b.radius)
+        // Keep the receiver on the same station through close conjunctions.
+        if k.to_i32() == j.tuned && relative <= 1.15*1.15 {
+            locked = true
+            nearest = j.tuned
+            best = relative
+        } else if !locked && relative < best {
+            nearest = k.to_i32()
+            best = relative
+        }
+    }
+    j.rate = clock_rate(p.speed, depth)
+    if nearest < 0 {
+        silence(mut j)
+        return
+    }
+    let b = m.bodies[nearest.to_u64()]
+    let d = std.f32.sqrt(best)
+    if nearest != j.tuned || d > 1.15 { j.tuned = -1 }
+    j.radio = nearest
+    j.strength = smooth((1.7-d)/0.88)
+    let separation = std.f32.clamp(d*b.radius,1.0,10000.0)
+    j.closing = ((b.x-p.x)*(p.vx-b.home)+(b.y-p.y)*(p.vy-b.sway))/separation
+    // A frequency ratio of one means no radial motion. Cap the shift so
+    // even the fastest black hole pass stays in the receiver's audio band.
+    let beta = std.f32.clamp(j.closing/1800.0,-0.444,0.444)
+    j.ratio = std.f32.sqrt((1.0+beta)/(1.0-beta))
+    if d <= 1.0 && j.closing >= 250.0 { j.tuned = nearest }
+    if j.tuned == nearest && d >= 0.72 && j.closing <= -250.0 {
+        j.passes += 1
+        j.echo = 3.0
+        j.tuned = -1
+    }
+}
+
+// Use the previous sample over the following fixed interval. An effect
+// awarded at the end of a tick always starts with its full duration.
+priv fn ship_clocks(mut p: Pilot, mut j: Journey) {
+    let tick = DT*j.rate
+    j.local_time += tick
+    p.shield = std.f32.clamp(p.shield-tick,0.0,3.0)
+    j.echo = std.f32.clamp(j.echo-tick,0.0,3.0)
+    j.aurora = std.f32.clamp(j.aurora-tick,0.0,6.0)
+}
+test "the cabin clock runs normally in open space and cannot freeze at the horizon" {
+    assert clock_rate(445.0,720.0) == 1.0
+    assert clock_rate(1200.0,600.0) > clock_rate(1600.0,600.0)
+    assert clock_rate(400.0,270.0) < clock_rate(400.0,400.0)
+    assert clock_rate(2040.0,112.0) == 0.22
+}
+
+

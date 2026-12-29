@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>STARPOST • One Last Letter</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#06162d">
+<link rel="icon" href="@@post.svg@@">
+<style>@@styles@@</style>
+</head>
+<body data-scene="title">
+<canvas id="sky" aria-label="Pippa the rabbit flies the Skylark across the galaxy."></canvas>
+<svg style="position:absolute;height:0;width:0" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+ <symbol id="volume" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7m3-10a9 9 0 0 1 0 13"/></symbol>
+ <symbol id="silent" viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z" fill="currentColor"/><path d="m16 9 6 6m-6 0 6-6"/></symbol>
+ <symbol id="screen" viewBox="0 0 24 24"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/></symbol>
+ <symbol id="contract" viewBox="0 0 24 24"><path d="M4 9h5V4m6 0v5h5m0 6h-5v5m-6 0v-5H4"/></symbol>
+ <symbol id="pause" viewBox="0 0 24 24"><path fill="currentColor" d="M6 5h3v14H6ZM15 5h3v14h-3Z"/></symbol>
+ <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M5 4Q5 1 8 3L21 11Q23 12 21 13L8 21Q5 23 5 20Z"/></symbol>
+ <symbol id="cup" viewBox="0 0 24 24"><path d="M6 3H18V8C18 12 15 15 12 15S6 12 6 8ZM12 15V20M7 21H17M6 5H2V7Q2 12 7 12M18 5H22V7Q22 12 17 12"/></symbol>
+ <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5V19Q8 17 12 20Q16 17 22 19V5Q16 3 12 6V20"/></symbol>
+ <symbol id="classicIcon" viewBox="0 0 24 24"><path d="M2 5L21 12L2 19L6 12ZM6 12H21"/></symbol>
+ <symbol id="orbitIcon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><ellipse cx="12" cy="12" rx="11.5" ry="3" transform="rotate(-28 12 12)"/></symbol>
+ <symbol id="close" viewBox="0 0 24 24"><path d="M5 5L19 19M19 5L5 19"/></symbol>
+ <symbol id="bolt" viewBox="0 0 24 24"><path fill="currentColor" d="M14 2 4 14H11L9 22 20 9H13Z"/></symbol>
+ <symbol id="heart" viewBox="0 0 26 23"><path fill="currentColor" d="M13 21Q2 13 2 8C2 1 10 0 13 6C16 0 24 1 24 8Q24 13 13 21Z"/></symbol>
+ <symbol id="star" viewBox="0 0 26 26"><path fill="currentColor" d="M13 2L16 9L24 10L18 16L20 24L13 20L6 24L8 16L2 10L10 9Z"/></symbol>
+</svg>
+<div id="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<aside id="record"><svg><use href="#cup"/></svg><div>Best score<strong id="best">000000</strong></div></aside>
+<div id="tools">
+ <button id="jobs" title="Job board (J)" aria-label="Job board"><img src="@@post.svg@@" alt=""><span>Jobs</span><kbd>J</kbd></button>
+ <button class="round" id="sound" aria-label="Mute" title="Sound (M)"><svg><use href="#volume"/></svg></button>
+ <button class="round" id="full" aria-label="Fullscreen" title="Fullscreen (F)"><svg><use href="#screen"/></svg></button>
+ <button class="round" id="stop" aria-label="Pause" title="Pause (Esc)" hidden><svg><use href="#pause"/></svg></button>
+</div>
+<main id="title">
+ <div class="crest"><i></i><img alt="" src="@@post.svg@@"><i></i></div>
+ <h1><img alt="Starpost" src="@@wordmark.svg@@"></h1>
+ <p class="tag">One last letter. A galaxy to cross.</p>
+ <button id="launch" class="main"><svg><use href="#play"/></svg>Free flight</button>
+ <button id="storyLaunch"><canvas width="112" height="112" aria-hidden="true"></canvas><span>Dot’s story</span><b>›</b></button>
+ <div id="options">
+ <button class="minor" id="classic"><svg><use href="#classicIcon"/></svg>Classic run</button>
+ <button class="minor" id="how"><svg><use href="#book"/></svg>How to play</button>
+ </div>
+</main>
+<div id="hud" hidden>
+ <div id="status">
+  <div id="hearts"></div>
+  <div class="scoreline"><svg><use href="#star"/></svg><b id="score">000000</b> <span id="combo"></span></div>
+ </div>
+ <div id="route">
+  <div id="sector"></div>
+  <div id="mission"></div>
+  <div class="track"><div id="progress"></div><i></i><i></i><img src="@@post.svg@@" alt="" id="marker"></div>
+ </div>
+ <div id="stamps" aria-label="Stamps collected"></div>
+ <button id="atlas" class="round" title="Star chart (C)" aria-label="Star chart"><svg><use href="#orbitIcon"/></svg></button>
+ <button id="lens" class="round" title="Wide view (Z)" aria-label="Wide view"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M6 10h8m1 5 6 6"/></svg></button>
+ <button id="diary" title="Dot’s story and lost letters (L)" aria-label="Dot’s story and lost letters">
+  <canvas width="112" height="112" aria-hidden="true"></canvas><span>Dot’s story</span><kbd>L</kbd>
+ </button>
+ <button id="rideAction" hidden><svg><use href="#orbitIcon"/></svg><span id="rideName">Orbit</span><kbd>Shift</kbd></button>
+ <button id="thrust" aria-label="Star dash"><svg><use href="#bolt"/></svg>
+  <span><b id="dashName">Star dash</b><small id="meter"><i></i></small></span><kbd>Space</kbd>
+ </button>
+ <div id="telemetry" hidden><span id="orbitLabel"></span><strong id="velocity"></strong> m/s</div>
+ <div id="hint"></div>
+</div>
+<div id="shade" hidden>
+ <section id="card" role="dialog" aria-modal="true" aria-labelledby="heading">
+  <button class="round" id="exit" aria-label="Close"><svg><use href="#close"/></svg></button>
+  <div class="crest"><i></i><img src="@@post.svg@@" alt=""><i></i></div>
+  <h2 id="heading"></h2>
+  <div id="copy"></div>
+  <button id="primary" class="main"></button>
+  <button id="secondary" class="minor"></button>
+ </section>
+</div>
+<div id="loading">Preparing for takeoff…</div>
+<audio id="song" preload="auto" src="@@flight.mp3@@"></audio>
+<script>
+'use strict';
+(()=>{
+const bundle = @@bundle@@;
+@@code@@
+})();
+</script>
+</body></html>

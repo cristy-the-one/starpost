@@ -1,0 +1,247 @@
+namespace starpost
+
+// The pilot keeps the same inventory throughout a flight. A page keeps
+// the local sky's progress. The moving bodies themselves can be rebuilt
+// from the seed and flight clock, even after several trips around the ring.
+@repr(C)
+pub struct Page {
+    pub once: i32 = 0
+    pub twice: i32 = 0
+    pub thrice: i32 = 0
+    pub visits: i32 = 0
+    pub progress: f32 = 0.0
+    pub taken: [i32; 22] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+}
+
+priv fn file_page(m: Chart, mut j: Journey) {
+    let v = j.system.to_u64()
+    j.pages[v].once = j.once
+    j.pages[v].twice = j.twice
+    j.pages[v].thrice = j.thrice
+    j.pages[v].visits = j.visits
+    j.pages[v].progress = j.progress
+    let n: i32 = 4
+    while n < j.count {
+        if m.bodies[n.to_u64()].kind < 0 && n != 11 {
+            let word = (n/30).to_u64()
+            let mask = 1 << (n%30)
+            j.pages[v].taken[word] = j.pages[v].taken[word] | mask
+        }
+        n += 1
+    }
+}
+
+priv fn restore_page(mut m: Chart, mut j: Journey) {
+    let v = j.system.to_u64()
+    j.once = j.pages[v].once
+    j.twice = j.pages[v].twice
+    j.thrice = j.pages[v].thrice
+    j.visits = j.pages[v].visits
+    j.progress = j.pages[v].progress
+    let n: i32 = 4
+    while n < j.count {
+        let mask = 1 << (n%30)
+        if (j.pages[v].taken[(n/30).to_u64()] & mask) != 0 {
+            m.bodies[n.to_u64()].kind = -m.bodies[n.to_u64()].kind
+        }
+        n += 1
+    }
+}
+
+priv fn update_system(mut m: Chart, j: Journey, t: f32) {
+    if j.system == 0 {
+        solar_motion(mut m,j,t)
+        orbits(mut m,t)
+    } else {
+        distant_motion(mut m,j,t)
+    }
+}
+
+priv fn cross_system(mut m: Chart, mut j: Journey, t: f32, secret: bool) {
+    let pet = m.bodies[11].kind
+    file_page(m, mut j)
+    let step: i32 = if j.well == 23 { 1 } else { 4 }
+    j.system = if secret { 5 } else if j.system == 5 { 1 } else { (j.system+step)%5 }
+    j.seen = j.seen | (1 << j.system)
+    j.warp = 0.0
+    j.buffer = 0.0
+    for k in 0..648 { m.bodies[k] = Body {} }
+    j.count = 29
+    if j.system == 0 { sol_chart(mut m,mut j) }
+    else { distant_chart(mut m,mut j) }
+    if pet == 14 || pet == -14 { m.bodies[11].kind = pet }
+    restore_page(mut m,mut j)
+    update_system(mut m,j,t)
+}
+
+// Each gateway keeps its colour across the galaxy. Follow purple to
+// advance around the five systems and orange to retrace a journey.
+priv fn gate_angle(j: Journey) -> f32 {
+    phase(j.seed) - 0.18 + j.system.to_f32()*1.34
+}
+
+priv fn distant_motion(mut m: Chart, j: Journey, t: f32) {
+    let s = j.system
+    firefly(mut m,j,t)
+    let start = gate_angle(j)
+    let sign: f32 = if s == 3 { -1.0 } else { 1.0 }
+    let speed = (0.036 + 0.005*s.to_f32())*sign
+    let a = start + speed*t
+    let outer: f32 = if s == 2 { -0.035 } else { 0.026 }
+    circle(mut m,0,a,1510.0+62.0*s.to_f32(),speed)
+    circle(mut m,1,a+2.35+0.21*s.to_f32(),1970.0,speed)
+    circle(mut m,15,start+1.23+outer*t,3580.0+35.0*s.to_f32(),outer)
+    for k in 0..3 {
+        let parent = if k == 2 { 15 } else { k }
+        let spin: f32 = if k == 1 { -1.0 } else { 1.0 }
+        let w = spin * (0.191 + 0.018*s.to_f32()) * sign
+        satellite(mut m,18+k,parent,start+1.3*k.to_f32()+w*t,742.0,w)
+    }
+    for k in 0..2 {
+        let h = start+k.to_f32()*TAU/2.0-t*0.012
+        circle(mut m,23+k,h,4990.0,-0.012)
+    }
+    // A roaming encounter crosses the inward lane of the nearest gate
+    // to Sol. Its motion continues whether or not the courier is there.
+    let entry = if s <= 2 { start + TAU/2.0 } else { start }
+    let angle = entry-t*0.012 + 0.12*std.f32.sin(0.54*t)
+    let radius = 2740.0+95.0*std.f32.cos(0.83*t)
+    circle(mut m,2,angle,radius,0.0648*std.f32.cos(0.54*t)-0.012)
+    if s == 4 {
+        for k in 0..3 {
+            if m.bodies[k+4].kind > 0 {
+                satellite(mut m,k+4,2,k.to_f32()*TAU/3.0+1.05*t,169.0,1.05)
+            }
+        }
+    }
+    let cs = std.f32.cos(outer*t)
+    let sn = std.f32.sin(outer*t)
+    let n: i32 = 29
+    while n < j.count {
+        let i = n.to_u64()
+        let b = m.bodies[i]
+        n += 1
+        if b.kind < 0 { continue }
+        m.bodies[i].x = b.home*cs-b.sway*sn
+        m.bodies[i].y = b.home*sn+b.sway*cs
+    }
+}
+
+priv fn distant_chart(mut m: Chart, mut j: Journey) {
+    let start = gate_angle(j)
+    let s = j.system
+    place(mut m,0,15,0.0,0.0,480.0)
+    place(mut m,1,15,0.0,0.0,480.0)
+    place(mut m,15,15,0.0,0.0,480.0)
+    place(mut m,2,20,0.0,0.0,205.0)
+    for k in 0..3 {
+        place(mut m,18+k.to_i32(),17,0.0,0.0,239.0)
+        if s == 4 { place(mut m,4+k.to_i32(),21,0.0,0.0,54.0) }
+    }
+    for k in 0..2 { place(mut m,23+k.to_i32(),18,0.0,0.0,532.0) }
+    place(mut m,25,19,0.0,0.0,543.0)
+    // Tidal waves, a gear, paired spirals and a six-petalled rose.
+    for k in 0..132 {
+        let f = k.to_f32()/132.0
+        let a = f*TAU
+        let r: f32 = if s == 1 { 2670.0+480.0*std.f32.sin(5.0*a) }
+            else if s == 2 { 2720.0+235.0*std.f32.cos(12.0*a) }
+            else if s == 3 { 1070.0+3200.0*f }
+            else if s == 5 { 2050.0+700.0*std.f32.cos(a*2.0)+310.0*std.f32.sin(a*7.0) }
+            else { 2400.0+1190.0*std.f32.cos(a*6.0) }
+        add_star(mut m,mut j,start+a,r)
+        if s == 5 { add_star(mut m,mut j,start+a,4350.0-r*0.42) }
+        if s == 3 { add_star(mut m,mut j,start+a+TAU/2.0,r) }
+    }
+    for k in 0..6 {
+        let angle = start+k.to_f32()*TAU/6.0
+        for h in 0..17 {
+            let f = h.to_f32()/16.0
+            let bend = if s == 2 { 0.0 } else { 0.17*std.f32.sin(f*TAU) }
+            add_star(mut m,mut j,angle+bend,830.0+3610.0*f)
+        }
+    }
+    // Keep an open approach to each of the gates. The furnace has a
+    // denser debris belt, but its overcharged dash clears a longer path.
+    let rocks: i32 = if s == 2 { 78 } else { 38 }
+    let n: i32 = 0
+    while n < rocks {
+        let a = start + n.to_f32()*TAU/rocks.to_f32()
+        let r = 3060.0 + 1310.0*scatter(j.seed+s,n+55)
+        place(mut m,j.count,2,r*std.f32.cos(a),r*std.f32.sin(a),40.0)
+        n += 1
+        j.count += 1
+    }
+}
+
+// The first discovery in each distant system earns its stamp. The other
+// two reward pilots who stay to explore. Discovery bits are global, while
+// orbit tallies and partially completed encounters belong to the page.
+priv fn discover(mut p: Pilot, mut j: Journey, activity: i32, id: i32) -> bool {
+    let offset = 3*(j.system-1)
+    let bit = 1 << (offset+activity)
+    if (j.finds & bit) != 0 { return false }
+    let first = (j.finds & (7 << offset)) == 0
+    j.finds = j.finds | bit
+    p.event = 14+activity
+    p.source = id
+    p.award = if first { 1000 } else { 750 }
+    if first {
+        p.stamps += 1
+        if p.hearts < 3 { p.hearts += 1 }
+    }
+    p.score += p.award
+    p.charge = 1.0
+    if activity == 2 { j.aurora = 6.0 }
+    true
+}
+
+priv fn research(mut p: Pilot, mut m: Chart, mut j: Journey, prev: i32, burns: i32) -> bool {
+    if (j.well == 0 || j.well == 1 || j.well == 15) && j.lap >= 1 {
+        if discover(mut p,mut j,0,j.well) { return true }
+    }
+    if prev >= 18 && prev <= 20 && j.launches > burns {
+        if discover(mut p,mut j,1,prev) { return true }
+    }
+    if j.well >= 18 && j.well <= 20 && j.lap >= 1 {
+        if discover(mut p,mut j,1,j.well) { return true }
+    }
+    let b = m.bodies[2]
+    let d = dist_sq(p.x-b.x,p.y-b.y)
+    if j.system == 1 && d < 224.0*224.0 {
+        // Ride the manta's wake for two seconds, even across visits.
+        j.progress = std.f32.clamp(j.progress+DT,0.0,2.0)
+    }
+    if j.system == 2 && d < 151.0*151.0 && p.dash > 0.0 {
+        // Strike the forge bell with the nose of a powered ship.
+        j.progress = 1.0
+    }
+    if j.system == 3 && d < 199.0*199.0 && p.speed < 105.0 {
+        // The slow-moving prism only reflects a hovering ship.
+        j.progress = std.f32.clamp(j.progress+DT,0.0,0.8)
+    }
+    if j.system == 4 {
+        for k in 4..7 {
+            let seed = m.bodies[k]
+            if seed.kind == 21 && dist_sq(p.x-seed.x,p.y-seed.y) < 108.0*108.0 {
+                m.bodies[k].kind = -21
+                j.progress += 1.0
+                p.event = 17
+                p.source = k.to_i32()
+                p.charge = 1.0
+                if j.progress < 3.0 { return true }
+            }
+        }
+    }
+    if j.system == 5 && (j.story.step == 5 || lantern_job(j.job)) {
+        // Dot holds the seedling still while the player matches the post's speed.
+        if d < 245.0*245.0 && p.speed < 170.0 {
+            j.progress = std.f32.clamp(j.progress+DT,0.0,1.2)
+        }
+    }
+    let goal: f32 = if j.system == 5 { 1.2 } else if j.system == 1 { 2.0 } else if j.system == 2 { 1.0 }
+        else if j.system == 3 { 0.8 } else { 3.0 }
+    if j.progress >= goal { return discover(mut p,mut j,2,2) }
+    false
+}
+

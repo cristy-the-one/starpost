@@ -1,0 +1,145 @@
+namespace starpost
+
+// 0..3 inner destinations, 4..14 activities, 15..17 outer planets,
+// 18..22 moons, 23..24 black holes, 25 sun, 26..28 crystals, then belts.
+// A moving well's home/sway contain velocity, in world units per second.
+// For belt objects these fields hold the initial position instead.
+priv const RIM: f32 = 5600.0
+priv const INNER: f32 = 0.045
+priv const OUTER: f32 = 0.024
+
+priv fn phase(seed: i32) -> f32 {
+    if seed == 0 { -0.41 } else { scatter(seed, 7) * TAU }
+}
+
+priv fn move_body(mut m: Chart, i: u64, x: f32, y: f32, vx: f32, vy: f32) {
+    m.bodies[i].x = x
+    m.bodies[i].y = y
+    m.bodies[i].home = vx
+    m.bodies[i].sway = vy
+}
+
+priv fn circle(mut m: Chart, i: u64, a: f32, r: f32, w: f32) {
+    let x = r * std.f32.cos(a)
+    let y = r * std.f32.sin(a)
+    move_body(mut m, i, x, y, -w*y, w*x)
+}
+
+priv fn satellite(mut m: Chart, i: u64, parent: u64, a: f32, r: f32, w: f32) {
+    let b = m.bodies[parent]
+    let x = r * std.f32.cos(a)
+    let y = r * std.f32.sin(a)
+    move_body(mut m, i, b.x+x, b.y+y, b.home-w*y, b.sway+w*x)
+}
+
+priv fn solar_motion(mut m: Chart, j: Journey, t: f32) {
+    let start = phase(j.seed)
+    circle(mut m, 3, 0.076*t, 740.0, 0.076)
+    for k in 0..3 {
+        let n = k.to_i32()
+        let a = start - TAU * k.to_f32()/3.0
+        circle(mut m, k, a + INNER*t, 1820.0 + 80.0*scatter(j.seed,n+55), INNER)
+        satellite(mut m, 12+k, k, a + INNER*t - TAU/4.0, 555.0, INNER)
+        circle(mut m, 15+k, a + 0.81 + OUTER*t, 3590.0 + 120.0*scatter(j.seed,n+61), OUTER)
+    }
+    // All parent positions must be current before advancing their satellites.
+    for k in 0..3 {
+        if m.bodies[26+k].kind > 0 {
+            satellite(mut m,26+k,16,TAU*k.to_f32()/3.0+0.38*t,287.0,0.38)
+        }
+    }
+    for k in 0..5 {
+        let parent = if k < 2 { k } else { k+13 }
+        let w: f32 = if k % 2 == 0 { 0.192 } else { -0.164 }
+        let a = start + 1.15 + k.to_f32()*2.38 + t*w
+        satellite(mut m,18+k,parent,a,776.0,w)
+    }
+    for k in 0..2 {
+        let a = start - 0.18 + k.to_f32()*TAU/2.0 - t*0.012
+        circle(mut m,23+k,a,4990.0,-0.012)
+    }
+    // Rotate entire trails as a unit, including stars left behind after a pass.
+    let angle = t*INNER
+    let cosine = std.f32.cos(angle)
+    let sine = std.f32.sin(angle)
+    let n: i32 = 29
+    while n < j.count {
+        if n == 92 {
+            cosine = std.f32.cos(t*OUTER)
+            sine = std.f32.sin(t*OUTER)
+        }
+        if n == 182 {
+            cosine = std.f32.cos(-t*0.012)
+            sine = std.f32.sin(-t*0.012)
+        }
+        let i = n.to_u64()
+        let b = m.bodies[i]
+        n += 1
+        if b.kind < 0 { continue }
+        m.bodies[i].x = b.home*cosine - b.sway*sine
+        m.bodies[i].y = b.home*sine + b.sway*cosine
+    }
+}
+
+priv fn add_star(mut m: Chart, mut j: Journey, a: f32, r: f32) {
+    place(mut m,j.count,1,r*std.f32.cos(a),r*std.f32.sin(a),20.0)
+    j.count += 1
+}
+
+priv fn populate(mut m: Chart, mut j: Journey) {
+    let start = phase(j.seed)
+    for k in 0..3 {
+        place(mut m,k.to_i32(),10+k.to_i32(),0.0,0.0,480.0)
+        place(mut m,12+k.to_i32(),9,0.0,0.0,74.0)
+        place(mut m,15+k.to_i32(),15,0.0,0.0,480.0)
+        place(mut m,26+k.to_i32(),16,0.0,0.0,45.0)
+    }
+    for k in 0..5 { place(mut m,18+k.to_i32(),17,0.0,0.0,239.0) }
+    for k in 0..2 { place(mut m,23+k.to_i32(),18,0.0,0.0,532.0) }
+    place(mut m,25,19,0.0,0.0,543.0)
+    // Each strand curls into its destination. Short arcs across each belt
+    // connect the longer radial trails without forcing a particular route.
+    for k in 0..3 {
+        let a = start - TAU*k.to_f32()/3.0
+        for h in 0..9 {
+            let f = h.to_f32()/8.0
+            add_star(mut m,mut j,a+0.25*(1.0-f),850.0+720.0*f)
+        }
+        for h in 0..12 {
+            let f = (h.to_f32()+1.0)/13.0
+            add_star(mut m,mut j,a+f*TAU/3.0,1110.0+91.0*std.f32.sin(f*TAU))
+        }
+    }
+    for k in 0..3 {
+        let a = start + 0.81 - TAU*k.to_f32()/3.0
+        for h in 0..14 {
+            let f = h.to_f32()/13.0
+            add_star(mut m,mut j,a-0.18*std.f32.sin(f*TAU),2090.0+1280.0*f)
+        }
+        for h in 0..16 {
+            let f = (h.to_f32()+1.0)/17.0
+            add_star(mut m,mut j,a+f*TAU/3.0,2700.0+180.0*std.f32.sin(f*TAU))
+        }
+    }
+    for k in 0..2 {
+        let a = start - 0.18 + k.to_f32()*TAU/2.0
+        for h in 0..12 {
+            let f = h.to_f32()/11.0
+            add_star(mut m,mut j,a+0.26*(1.0-f),3860.0+880.0*f)
+        }
+    }
+    for k in 0..72 {
+        let a = start + k.to_f32()*TAU/72.0
+        add_star(mut m,mut j,a,4290.0+180.0*std.f32.sin(6.0*a))
+    }
+    for k in 0..80 {
+        let i = k.to_i32()
+        let a = k.to_f32()*TAU/40.0 + 0.065*scatter(j.seed,122+i)
+        let r: f32 = if k < 40 { 2570.0 } else { 4520.0 }
+        let d = r+345.0*scatter(j.seed,258+i)
+        place(mut m,j.count,2,d*std.f32.cos(a),d*std.f32.sin(a),32.0+17.0*scatter(j.seed,429+i))
+        j.count += 1
+    }
+    solar_motion(mut m,j,0.0)
+}
+

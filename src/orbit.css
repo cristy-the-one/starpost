@@ -1,0 +1,117 @@
+body:not([data-scene='play']) #jobs,
+body:not([data-mode='open']) #jobs,
+body:not([data-mode='open']) #rideAction {
+  display: none;
+}
+#jobs,
+#rideAction {
+  font-weight: 700;
+  color: #ffe19b;
+  border: 1px solid #ffdc83bd;
+  background: #081832e8;
+  border-radius: 3em;
+  padding: 0 0.95em;
+  height: 2.75em;
+  box-shadow: 0 0.16em 0.5em #0005;
+}
+#jobs img {
+  width: 1.55em;
+}
+#jobs kbd,
+#rideAction kbd {
+  font: inherit;
+  font-size: 0.81em;
+  padding: 0.13em 0.35em;
+  border: 1px solid currentColor;
+  border-radius: 0.32em;
+}
+#jobs.live {
+  color: #74ffed;
+  border-color: #74ffed;
+}
+#rideAction {
+  position: absolute;
+  pointer-events: auto;
+  bottom: 1.62em;
+  height: 3.34em;
+  min-width: 10em;
+  right: 16.55em;
+  color: var(--teal);
+  border-color: #6bfaff;
+  background: #082a42ee;
+  overflow: hidden;
+}
+#rideAction svg {
+  width: 1.4em;
+  height: 1.4em;
+}
+#rideAction.caught::after {
+  content: '';
+  position: absolute;
+  bottom: 0.22em;
+  left: 10%;
+  width: 80%;
+  height: 0.18em;
+  background: linear-gradient(to right, currentColor var(--turn), #fff3 var(--turn));
+  border-radius: 1em;
+}
+#rideAction.gold {
+  background: #562b13ec;
+  color: #ffdd85;
+  border-color: #ffdd85;
+}
+@media (pointer: coarse) {
+  #rideAction kbd,
+  #jobs kbd {
+    display: none;
+  }
+}
+@media (max-aspect-ratio: 11/10) {
+  #jobs span,
+  #jobs kbd {
+    display: none;
+  }
+  #jobs {
+    width: 2.75em;
+    padding: 0;
+  }
+  #rideAction {
+    right: 1em;
+    bottom: calc(5% + 3.9em);
+    font-size: 0.88em;
+    min-width: 9.75em;
+  }
+  #rideAction kbd {
+    display: none;
+  }
+  body[data-mode='open'] #hud:has(#rideAction:not([hidden])) #hint {
+    bottom: max(18%, 10.5em);
+  }
+  #hud:has(#rideAction:not([hidden])) #telemetry {
+    bottom: max(23%, 11.8em);
+  }
+}
+@media (min-aspect-ratio: 11/10) and (max-height: 520px) and (pointer: coarse) {
+  #rideAction {
+    font-size: 1.18em;
+    min-width: 8.2em;
+    right: 13.6em;
+    bottom: 1.29em;
+  }
+}
+@media (min-aspect-ratio: 11/10) {
+  body[data-mode='open'] #hud:has(#rideAction:not([hidden])) #hint {
+    left: 42%;
+    max-width: 39%;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.13;
+  }
+}
+@media (min-aspect-ratio: 11/10) and (max-aspect-ratio: 3/2) {
+  body[data-mode='open'] #hud:has(#rideAction:not([hidden])) #hint {
+    left: 50%;
+    bottom: 5.7em;
+    max-width: 52%;
+  }
+}

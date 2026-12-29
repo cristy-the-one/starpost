@@ -1,0 +1,8 @@
+Package {
+    name: "starpost"
+    version: "1.0.0"
+    ffi: Ffi {
+        symbols: ["post_*"]
+        common: Link { ld_flags: ["--export-memory"] }
+    }
+}

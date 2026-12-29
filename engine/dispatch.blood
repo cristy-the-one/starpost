@@ -1,0 +1,226 @@
+namespace starpost
+
+// Jobs live outside the pickup pages. A relay or a broken comet can be
+// left behind, revisited, or replaced without rebuilding the current sky.
+@repr(C)
+pub struct Mark {
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+}
+
+@repr(C)
+pub struct Dispatch {
+    pub kind: i32 = 0
+    pub system: i32 = 0
+    pub world: i32 = 0
+    pub stage: i32 = 0
+    pub pieces: i32 = 0
+    pub target: i32 = 0
+    pub pay: i32 = 0
+    pub variant: i32 = 0
+    pub timer: f32 = 0.0
+    pub angle: f32 = 0.0
+    pub radius: f32 = 0.0
+    pub size: f32 = 0.0
+    pub marks: [Mark;5] = [Mark {},Mark {},Mark {},Mark {},Mark {}]
+}
+
+@export("post_pay")
+pub fn pay_info(kind: i32) -> i32 { base_pay(kind) }
+
+priv fn base_pay(kind: i32) -> i32 {
+    if kind == 1 { return 1800 }
+    if kind == 2 { return 1500 }
+    if kind == 3 { return 2200 }
+    if kind == 4 { return 2500 }
+    if kind == 5 { return 2600 }
+    0
+}
+
+priv fn spot(x: f32, y: f32, a: f32, distance: f32) -> Mark {
+    Mark { x: x + distance*std.f32.cos(a), y: y + distance*std.f32.sin(a) }
+}
+
+priv fn separation_sq(p: Pilot, point: Mark) -> f32 {
+    dist_sq(p.x-point.x,p.y-point.y)
+}
+
+// A zigzag course starts near the courier. Take the inward route from
+// the rim, so even the last hoop is reachable on the far side of the sun.
+priv fn slalom(p: Pilot, mut d: Dispatch) {
+    let r = std.f32.sqrt(dist_sq(p.x,p.y))
+    let heading: f32 = if r > 1650.0 { -1.0 } else { 1.0 }
+    let ux = if r < 1.0 { 1.0 } else { heading*p.x/r }
+    let uy = if r < 1.0 { 0.0 } else { heading*p.y/r }
+    let side: f32 = if d.variant%2 == 0 { 1.0 } else { -1.0 }
+    let bend = 215.0+25.0*(d.variant%4).to_f32()
+    for k in 0..5 {
+        let along = 540.0+685.0*k.to_f32()
+        let offset = if k == 0 { 0.0 } else if k%2 == 0 { -bend } else { bend }
+        // Bank inward courses around the solar surface. Even the inside
+        // hoop of the zigzag needs room for a ship to fly through it.
+        let detour: f32 = if heading < 0.0 {
+            0.55*std.f32.clamp(900.0-std.f32.abs(r-along),0.0,900.0)
+        } else { 0.0 }
+        let across = side*(offset+along*0.17+detour)
+        d.marks[k] = Mark { x:p.x+ux*along-uy*across, y:p.y+uy*along+ux*across }
+    }
+}
+
+priv const LIGHT_REACH: f32 = 218.0
+
+priv fn lighthouse(m: Chart, d: Dispatch, time: f32) -> Mark {
+    let b = m.bodies[d.world.to_u64()]
+    spot(b.x,b.y,d.angle+0.061*time,963.0)
+}
+
+priv fn job_motion(p: Pilot, m: Chart, mut d: Dispatch) {
+    let b = m.bodies[d.world.to_u64()]
+    if d.kind == 1 {
+        if d.stage == 0 {
+            d.marks[0] = spot(0.0,0.0,d.angle+p.time*0.029,d.radius)
+            d.size = 176.0
+        } else {
+            d.marks[0] = Mark {x:b.x,y:b.y}
+            d.size = 425.0
+        }
+    }
+    if d.kind == 3 {
+        if d.stage == 0 {
+            d.marks[0] = spot(0.0,0.0,d.angle+p.time*0.105,d.radius)
+            d.size = 168.0
+        } else {
+            // The nucleus stays at index 3 after it splits. Fragments
+            // drift around the impact site, independent of one another.
+            for k in 0..3 {
+                let a = d.angle + TAU*k.to_f32()/3.0 + p.time*0.29
+                d.marks[k] = spot(d.marks[3].x,d.marks[3].y,a,365.0+66.0*k.to_f32())
+            }
+            d.size = 124.0
+            let best: f32 = 1000000000.0
+            for n in 0..3 {
+                if (d.pieces & (1 << n.to_i32())) != 0 { continue }
+                let dist = separation_sq(p,d.marks[n])
+                if dist < best {
+                    d.target = n.to_i32()
+                    best = dist
+                }
+            }
+        }
+    }
+    if d.kind == 4 {
+        d.marks[1] = lighthouse(m,d,p.time)
+        d.marks[0] = Mark {x:b.x,y:b.y}
+        d.target = d.stage
+        d.size = if d.stage == 0 { b.radius } else { LIGHT_REACH }
+    }
+    if d.kind == 5 {
+        d.marks[0] = Mark {x:b.x,y:b.y}
+        d.size = if lantern_job(d) { 245.0 } else { 225.0 }
+    }
+}
+
+// Calling with kind 0 resumes unassigned flight. Banking a delivery is
+// independent of accepting a new job, so a dock cannot repay a letter.
+@export("post_dispatch")
+pub fn take_job(mut p: Pilot, m: Chart, mut j: Journey, kind: i32, sky: i32, world: i32, variant: i32) {
+    if p.state < 0 || kind < 0 || kind > 5 || sky < 0 || sky > 5 || variant < 0 { return }
+    if world < 0 || world > 25 || (sky == 5 && j.story.step < 4) { return }
+    if kind == 5 && sky == 5 && world == 2 && j.story.step != 4 { return }
+    if p.state == 1 {
+        p.hearts = 3
+        p.charge = 1.0
+        p.vx = 0.0
+        p.vy = 0.0
+        p.speed = 0.0
+        p.shield = 2.5
+        j.sling = 0.0
+        clear_ride(mut j)
+        clear_arc(mut j)
+    }
+    p.state = 0
+    p.event = 0
+    p.award = 0
+    j.job = Dispatch {kind:kind,system:sky,world:world,variant:variant}
+    if kind == 0 { return }
+    j.job.angle = phase(j.seed) + 1.73*(variant%97).to_f32()
+    j.job.radius = 2470.0 + 100.0*(variant%4).to_f32()
+    if kind == 2 {
+        slalom(p,mut j.job)
+        j.job.size = 157.0
+    }
+    if j.system == sky { job_motion(p,m,mut j.job) }
+}
+
+priv fn pay_job(mut p: Pilot, mut d: Dispatch, extra: i32) {
+    d.pay = base_pay(d.kind) + extra
+    p.award += d.pay
+    p.score += d.pay
+    p.state = 2
+    p.charge = 1.0
+    if p.hearts < 3 { p.hearts += 1 }
+}
+
+priv fn dispatch_tick(mut p: Pilot, m: Chart, mut j: Journey, prev: i32, launches: i32) {
+    let d = j.job
+    if d.kind == 5 && p.event == 2 { d.stage = 1 }
+    if d.kind == 2 && d.stage > 0 { d.timer += DT }
+    if d.kind == 4 {
+        if j.launches > launches && prev == d.world && j.system == d.system {
+            d.timer = 3.8
+            d.stage = 1
+        } else if d.stage == 1 {
+            d.timer = std.f32.clamp(d.timer-DT*j.rate,0.0,3.8)
+            if d.timer == 0.0 || j.system != d.system { d.stage = 0 }
+        }
+    }
+    if j.system == d.system {
+        job_motion(p,m,mut d)
+        // The flight recorder from the slalom lets Dot triangulate and
+        // reel in fragments before the hull reaches them.
+        if d.kind == 3 && d.stage > 0 && j.story.step >= 2 { d.size = 197.0 }
+        let inside = separation_sq(p,d.marks[d.target.to_u64()]) < d.size*d.size
+        if d.kind == 1 && inside {
+            if d.stage == 1 {
+                pay_job(mut p,mut d,0)
+            } else if p.speed < 170.0 {
+                d.timer += DT
+                if d.timer >= 0.9 {
+                    d.stage = 1
+                    job_motion(p,m,mut d)
+                }
+            }
+        }
+        if d.kind == 2 && inside {
+            d.stage += 1
+            p.charge = 1.0
+            if d.stage == 5 {
+                let prize: i32 = if d.timer < 10.0 { 1000 } else if d.timer < 15.0 { 500 } else { 0 }
+                pay_job(mut p,mut d,prize)
+            } else { d.target = d.stage }
+        }
+        if d.kind == 3 && inside {
+            if d.stage == 0 {
+                if p.dash > 0.0 || j.sling > 0.0 {
+                    d.marks[3] = d.marks[0]
+                    d.stage = 1
+                    p.charge = 1.0
+                    job_motion(p,m,mut d)
+                }
+            } else {
+                d.pieces = d.pieces | (1 << d.target)
+                d.stage += 1
+                p.charge = 1.0
+                if d.pieces == 7 { pay_job(mut p,mut d,0) }
+                else { job_motion(p,m,mut d) }
+            }
+        }
+        if d.kind == 4 && inside && d.stage == 1 { pay_job(mut p,mut d,0) }
+        if d.kind == 5 && inside && (!lantern_job(d) || (j.finds & (1 << 14)) != 0) {
+            let fragile: i32 = if d.stage == 0 { 900 } else { 0 }
+            pay_job(mut p,mut d,fragile)
+        }
+    }
+    j.job = d
+}
+
