@@ -16,6 +16,7 @@ function resetInput() {
   drag = null;
   keys.clear();
   resetActionInput();
+  rear.brakePointer = null;
   queued = false;
 }
 function closeCard() {
@@ -66,6 +67,7 @@ function launch(open = true) {
   layoutStamps();
   music.currentTime = 0;
   applyScene('play');
+  resetRear();
   updateHUD();
   document.activeElement?.blur();
 }
@@ -93,7 +95,13 @@ function showCard(type, isBest = false, galaxy = false) {
         ? 'Letter delivered!'
         : 'Try another flight?';
   const copy = $('copy');
-  const controls = coarse ? 'Drag anywhere to steer.' : 'Steer with the arrow keys, WASD, or drag.';
+  const controls = rear.enabled
+    ? coarse
+      ? 'Drag to turn, climb or dive.'
+      : 'A/D turn. W/S climb or dive.'
+    : coarse
+      ? 'Drag anywhere to steer.'
+      : 'Steer with the arrow keys, WASD, or drag.';
   const dash = coarse ? 'Tap Star dash' : 'Press Space';
   const stats =
     '<div class="summary">' +
@@ -108,7 +116,7 @@ function showCard(type, isBest = false, galaxy = false) {
     ship.smashed +
     ' smashed</span></div>';
   if (help || (free && pause)) {
-    $('heading').textContent = help ? 'Free flight' : 'Star chart';
+    $('heading').textContent = help ? (rear.enabled ? 'Chase flight' : 'Free flight') : 'Star chart';
     if (help) {
       const navigate = coarse
         ? 'Tap the planet, then Galaxy to plot a route. Tap the lens to zoom.'
@@ -143,8 +151,8 @@ function showCard(type, isBest = false, galaxy = false) {
         'beforeend',
         '<small>' +
           (coarse
-            ? 'Hold Heart pop to clear rocks. Tap Swoop to fly over or under them.'
-            : 'Hold X to clear rocks with hearts. E swoops toward you, Q swoops away.') +
+            ? 'Tap the camera to switch views. In chase view, hold Brake to slow down. Hold Heart pop to clear rocks.'
+            : 'V switches views. In chase view, B brakes. Hold X for hearts. E or Q to swoop.') +
           '</small>',
       );
     } else paintChart(galaxy);
@@ -202,7 +210,13 @@ function showCard(type, isBest = false, galaxy = false) {
           '</small>'
         : '');
   }
-  $('primary').textContent = help ? 'Free flight' : pause ? 'Resume' : 'Fly again';
+  $('primary').textContent = help
+    ? rear.enabled
+      ? 'Chase flight'
+      : 'Free flight'
+    : pause
+      ? 'Resume'
+      : 'Fly again';
   $('secondary').textContent = help ? 'Back' : 'Main menu';
   $('primary').onclick = pause ? closeCard : () => launch(free);
   $('exit').onclick = $('secondary').onclick = help ? closeCard : home;
@@ -239,6 +253,7 @@ function controls() {
   $('jobs').onclick = openJobs;
   $('rideAction').onclick = orbitCommand;
   bindActions();
+  bindCamera();
   $('lens').onclick = () => setView(!cam.wide);
   canvas.addEventListener(
     'wheel',
@@ -294,7 +309,7 @@ function controls() {
   });
   canvas.addEventListener('pointermove', (e) => {
     if (drag?.id === e.pointerId) {
-      if (free) {
+      if (free || rear.enabled) {
         const range = stickRadius();
         let x = e.clientX - drag.x,
           y = e.clientY - drag.y;
@@ -320,6 +335,11 @@ function controls() {
   document.addEventListener('keydown', (e) => {
     if (!active || e.ctrlKey || e.altKey || e.metaKey) return;
     const k = e.code;
+    if (!dialog && k === 'KeyV' && (scene === 'play' || scene === 'title')) {
+      e.preventDefault();
+      if (!e.repeat) switchCamera();
+      return;
+    }
     if (dialog === 'story' && ['ArrowRight', 'ArrowLeft'].includes(k)) {
       e.preventDefault();
       $(k === 'ArrowRight' ? 'storyForward' : 'storyBack').click();
@@ -414,7 +434,7 @@ function controls() {
     if (
       !dialog &&
       scene === 'play' &&
-      ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS', 'KeyA', 'KeyD'].includes(k)
+      ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyB'].includes(k)
     ) {
       e.preventDefault();
       keys.add(k);
@@ -440,22 +460,24 @@ function controls() {
 function step() {
   const held = (a, b) => Number(keys.has(a) || keys.has(b));
   let dx =
-    free && drag
+    (free || rear.enabled) && drag
       ? drag.dx
       : drag?.tx != null
         ? clamp((drag.tx - ship.x - ship.vx * 0.05) / 32, -1, 1)
         : held('ArrowRight', 'KeyD') - held('ArrowLeft', 'KeyA');
   let dy =
-    free && drag
+    (free || rear.enabled) && drag
       ? drag.dy
       : drag?.ty != null
         ? clamp((drag.ty - ship.y - ship.vy * 0.05) / 43, -1, 1)
         : held('ArrowDown', 'KeyS') - held('ArrowUp', 'KeyW');
+  engine.post_altitude(pilot, rear.enabled, rear.enabled ? -dy : 0);
+  if (rear.enabled) [dx, dy] = rearInput(dx);
   if (free && cam.request > ship.time && trip.rider >= 0) orbitCommand();
   const previousStage = job.stage;
   // A held approach direction must not brake a tangent launch. New
   // steering input takes effect immediately, even during the first burn.
-  if (free && cam.held) {
+  if (!rear.enabled && free && cam.held) {
     if (trip.sling && Math.hypot(dx - cam.held.x, dy - cam.held.y) < 0.22) dx = dy = 0;
     else cam.held = null;
   }
@@ -469,7 +491,7 @@ function step() {
   else engine.post_step(pilot, chart, dx, dy, queued);
   queued = false;
   sync();
-  if (launching && trip.ride < 0 && trip.sling) cam.held = { x: dx, y: dy };
+  if (!rear.enabled && launching && trip.ride < 0 && trip.sling) cam.held = { x: dx, y: dy };
   if (ship.dash > dash) whoosh();
   if (free) {
     exploreTick(seals, aurora, seen);
@@ -483,6 +505,7 @@ function step() {
   }
   moveCamera();
   flightDepthStep();
+  if (rear.enabled) rearStep();
   if (ship.state !== 0) {
     if (free && ship.state === 2) finishJob();
     else if (ship.state < 0) {
@@ -535,6 +558,7 @@ function frame(now) {
   }
   c.setTransform(D, 0, 0, D, 0, 0);
   if (scene === 'title') titleArt();
+  else if (rear.enabled && scene !== 'arrival' && scene !== 'win') drawChase();
   else if (free && scene !== 'arrival' && scene !== 'win') drawGalaxy();
   else flyArt();
   requestAnimationFrame(frame);
@@ -550,6 +574,7 @@ async function boot() {
   ]);
   await Promise.all(bundle.turns.map(async (url, i) => (turnArt[i] = await decode(url))));
   await Promise.all(bundle.banks.map(async (url, i) => (bankArt[i] = await decode(url))));
+  await Promise.all(bundle.rear.map(async (url, i) => (rearArt[i] = await decode(url))));
   art.star = makeStar();
   art.plume = makePlume();
   for (let i = 0; i < got.length; i++) stampArt.push(makeStamp(i));

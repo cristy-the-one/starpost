@@ -36,6 +36,10 @@ pub struct Pilot {
     pub lift: f32 = 0.0
     pub reload: f32 = 0.0
     pub skimmed: i32 = 0
+    pub altitude: f32 = 0.0
+    pub climb: f32 = 0.0
+    pub spread: f32 = 0.0
+    pub target: f32 = 0.0
 }
 
 @repr(C)
@@ -218,10 +222,11 @@ pub fn step(mut p: Pilot, mut map: Chart, dx: f32, dy: f32, dash: bool) {
             let reach = if kind == 2 { 26.0 } else if p.dash > 0.0 { 96.0 } else { 48.0 }
             let radius = map.bodies[i].radius + reach
             // The mail tractor still picks up stamps and stars from either side.
-            let dz: f32 = if kind == 2 { p.z } else { 0.0 }
+            let level: f32 = if kind == 2 { rock_z(p,i.to_i32()) } else { 0.0 }
+            let dz: f32 = if kind == 2 { p.z-level } else { 0.0 }
             let d = x*x+y*y
             if d < radius*radius && d+dz*dz >= radius*radius && p.dash <= 0.0 {
-                if clean_pass(mut p,i.to_i32()) { return }
+                if clean_pass(mut p,i.to_i32(),d,level,radius*radius) { return }
             }
             if d + dz*dz < radius*radius {
                 map.bodies[i].kind = -kind

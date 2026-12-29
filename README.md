@@ -1,16 +1,30 @@
 # Starpost
 
-[Play Starpost](Starpost.html) · [Watch Swoop and Heart pop](docs/Swoop.mp4) · [Watch a lost letter reach Nori](docs/Mail.mp4) · [Watch Dot’s rescue](docs/Dot.mp4) · [Watch the race and beacon run](docs/Jobs.mp4) · [Watch a Doppler pass and black hole escape](docs/Doppler.mp4) · [Watch the five-system flight](docs/Galaxy.mp4) · [Watch Classic](docs/Flight.mp4)
+[Play Starpost](Starpost.html) · [Watch the chase flight to Lumen](docs/Chase.mp4) · [Watch Swoop and Heart pop](docs/Swoop.mp4) · [Watch a lost letter reach Nori](docs/Mail.mp4) · [Watch Dot’s rescue](docs/Dot.mp4) · [Watch the race and beacon run](docs/Jobs.mp4) · [Watch a Doppler pass and black hole escape](docs/Doppler.mp4) · [Watch the five-system flight](docs/Galaxy.mp4) · [Watch Classic](docs/Flight.mp4)
 
 ![Pippa aboard Skylark](docs/Title.jpg)
 
 Open **Starpost.html** in a browser and press **Enter** or choose **Free flight**. That single file contains the game, artwork, font, WebAssembly module and music. It runs offline. Click Pippa on the title screen for a wink.
 
+## Chase view
+
+![Pippa sends a heart through the asteroid field on the way to Sapphire Rings](docs/Chase.jpg)
+
+Press **V** or tap the **camera** on the title screen or during a flight. The view switches in place and the browser remembers your choice. Free flight and Classic share the camera.
+
+- **A/D** or **←/→** bank and turn in Free flight. Skylark cruises forward automatically. In Classic, steer from side to side along the course.
+- **W/S** or **↑/↓** climb and dive. Release to level out along the star trail. Hold a direction and tap **E** or **Q** to swoop even higher or lower. Drag in either direction on a touchscreen.
+- **Hold X** or **Heart pop** to clear a path. Watch the pink brackets. The hearts can follow an asteroid above or below you.
+- **Hold B** or **Brake** in Free flight to slow down for a rescue. You can turn while braking. Release to cruise again.
+- **Shift** or **Orbit** catches a nearby planet. When the path turns gold, press **Shift** again to launch. To aim off the tangent, hold left or right and press **Space**.
+
+On a first flight, try threading the rocks straight ahead and catching Sapphire Rings. Stay for two loops and watch for a black hole to come around in front of you. The [22-second flight](docs/Chase.mp4) shows the timing and a camera switch after the jump.
+
 ## Swoop and Heart pop
 
 ![Pippa swoops above the flight path and sends out winged hearts](docs/Swoop.jpg)
 
-Both flight modes let you steer as usual while you move in depth. The ship banks as you turn, and the little dotted oval beneath a swoop shows where you’ll come back to the star trail.
+In side view, both flight modes let you steer as usual while you move in depth. The ship banks as you turn, and the little dotted oval beneath a swoop shows where you’ll come back to the star trail.
 
 - **Tap E to swoop toward you or Q to dive away.** On a touchscreen, tap **Swoop** to alternate sides. Start just before you reach a rock. The ship arcs out of the belt for just over a second and returns automatically. The violet meter refills in 1.8 seconds. You can steer, pick up stars and shoot the whole time.
 - **A clean pass earns 200 points and recharges your dash.** Fly fast enough to cross the rock’s path while you’re above or below it. The bonus pays once per swoop when you would otherwise take a hit. Try it on the first rock that crosses your path about five seconds into Classic.
@@ -58,7 +72,7 @@ Both black holes in Nightjar lead back to Lumen. The Firefly Gate and the restor
 
 ## Free flight
 
-Fly in any direction. Release the controls to drift, steer against the drift to brake or dash along your last heading. On touchscreens your first touch sets the centre of a virtual stick. Drag farther to accelerate and release to coast.
+In side view, fly in any direction. Release the controls to drift, steer against the drift to brake or dash along your last heading. On touchscreens your first touch sets the centre of a virtual stick. Drag farther to accelerate and release to coast.
 
 Press **J** or tap the winged envelope for the **job board** as soon as you launch. You can also collect any three stamps and fly to the cottage in Sol. Delivering Pippa’s letter refills your hearts and opens a choice between **Choose next job** and **Keep flying**. The first delivery pays once. Your score, stamps, discoveries and powers stay with you for the rest of the flight.
 
@@ -164,7 +178,10 @@ Use the purple portals to jump between the three inner stops. Each portal shows 
 
 | Action | Control |
 | --- | --- |
-| Steer | Arrow keys, WASD, or drag starting anywhere on the flight area |
+| Switch between side and chase views | V or the camera button |
+| Steer in side view | Arrow keys, WASD, or drag anywhere on the flight area |
+| Steer in chase view | A/D to turn, W/S to climb or dive. Arrows or drag also work |
+| Brake in chase view | Hold B or Brake in Free flight |
 | Swoop toward or away | E or Q, or tap Swoop to alternate |
 | Shoot winged hearts | Hold X, the right mouse button, or Heart pop |
 | Star dash | Tap Space or the Star dash button when the meter is full |
@@ -192,7 +209,9 @@ Choose **Classic run** on the title screen for the original scrolling course wit
 
 ## Work on the game
 
-[Depth](engine/depth.blood) handles the signed height of each swoop and the clean pass bonus. [Puffs](engine/puffs.blood) predicts approaching rocks and guides each heart through three dimensions. [Swoop](src/swoop.js) and [Hearts](src/hearts.js) project the pilots, trails and shots onto the flight view.
+[Chase](src/chase.js) steers the ship and projects world coordinates into the rear camera. [Cockpit](src/cockpit.js) sorts the scene by depth and projects the launch preview, aiming brackets and mission markers. [Panorama](src/panorama.js) wraps a star field around the pilot.
+
+[Depth](engine/depth.blood) handles manual altitude, braking, layered asteroid belts, swoops and the clean pass bonus. Climbing changes asteroid collisions and shot trajectories. Gravity, star pickups and mission rendezvous stay on the orbital map so a climb can’t carry you out of reach of a letter. [Puffs](engine/puffs.blood) predicts approaching rocks and guides each heart through three dimensions. [Swoop](src/swoop.js) and [Hearts](src/hearts.js) project the pilots, trails and shots onto the flight view.
 
 [engine/solar.blood](engine/solar.blood) advances the planets, moons, black holes, crystal formations and star trails on prescribed paths. Gravity acts on the ship. The worlds do not perturb each other's paths. [engine/gravity.blood](engine/gravity.blood) applies inverse-square attraction with a smooth cutoff around each planet. Ember pulls harder than Sapphire. Skylark’s thrusters help steady a coasting orbit and feed extra energy into each loop. The atmosphere deflects a close dive along the surface. The simulation measures signed angles in each moving body's frame, so neither drifting with a planet nor rocking back and forth can earn a loop. The black holes use fictional tunnels between systems. [engine/interstellar.blood](engine/interstellar.blood) runs the jumps, motion in the four distant systems, encounters and per-system records.
 
@@ -206,18 +225,19 @@ Choose **Classic run** on the title screen for the original scrolling course wit
 
 Run `./build.ps1` from PowerShell to test Blood, compile the WebAssembly library, run the flight simulations and package the game. This build used Blood 0.0.25, Clang, wasm-ld and Node 24. The script checks the installed Blood program and the LLVM tools in the neighboring blood-fun project. Set `BLOOD_CC` and `BLOOD_WASM_LD` to use other tool locations.
 
-For art or browser changes alone, run `node pack.mjs` and refresh the game. The compiled [starpost.wasm](engine/starpost.wasm) is included. The packer and flight tests use only built-in Node modules. Run `node --test tests/flight.mjs tests/galaxy.mjs tests/ride.mjs tests/dispatch.mjs tests/forecast.mjs tests/story.mjs tests/post.mjs tests/puffs.mjs` to replay both modes, including depth dodges, guided shots, assisted and manual orbits, launch predictions, all five chapters, hidden transit and return, all six letter routes, saved replies, all five jobs, continued flight after delivery, all six inner stamp orders, moving moons and pickup positions, black hole crossings in both directions, a keyboard flight through Lumen and a continuous tour completing all 12 original discoveries before returning home.
+For art or browser changes alone, run `node pack.mjs` and refresh the game. The compiled [starpost.wasm](engine/starpost.wasm) is included. The packer and flight tests use only built-in Node modules. Run `node --test tests/flight.mjs tests/galaxy.mjs tests/ride.mjs tests/dispatch.mjs tests/forecast.mjs tests/story.mjs tests/post.mjs tests/puffs.mjs tests/chase.mjs` to replay both modes, including depth dodges, guided shots, assisted and manual orbits, launch predictions, all five chapters, hidden transit and return, all six letter routes, saved replies, all five jobs, continued flight after delivery, all six inner stamp orders, moving moons and pickup positions, black hole crossings in both directions, a keyboard flight through Lumen and a continuous tour completing all 12 original discoveries before returning home.
 
 ## Artwork and sound
 
 Pippa and Skylark come from the supplied [Blender scene](Starpost.blend). The supplied [poster](Starpost.png) inspired the lettering, insignia, palette and opening composition. [art/pippa.py](art/pippa.py) animates the character in 3D and renders 48 cruising poses, 12 wink poses and 12 dash poses. [art/rocks.py](art/rocks.py) makes the three volcanic asteroid models.
 
-The [turn animation](art/turn.py) uses nine new Blender renders and mirrored views to carry Pippa through a 17-pose turn. [Swoop](art/swoop.py) renders 17 more views from behind the engines to the front of the cockpit, with jet positions measured from the Blender scene. The rendered frames are already included. To regenerate them in Blender 5.3, run these commands from this folder with Blender on your PATH. They replace the rendered WebP files and leave the source scene untouched.
+The [turn animation](art/turn.py) uses nine new Blender renders and mirrored views to carry Pippa through a 17-pose turn. [Swoop](art/swoop.py) renders 17 more views from behind the engines to the front of the cockpit, with jet positions measured from the Blender scene. [Chase](art/chase.py) renders 11 rear angles and 11 additional poses for the scarf loop. The rendered frames are already included. To regenerate them in Blender 5.3, run these commands from this folder with Blender on your PATH. They replace the rendered WebP files and leave the source scene untouched.
 
 ```powershell
 blender -b --factory-startup --disable-autoexec Starpost.blend --python art/pippa.py
 blender -b --factory-startup --disable-autoexec Starpost.blend --python art/turn.py
 blender -b --factory-startup --disable-autoexec Starpost.blend --python art/swoop.py
+blender -b --factory-startup --disable-autoexec Starpost.blend --python art/chase.py
 blender -b --factory-startup --python art/rocks.py
 node pack.mjs
 ```

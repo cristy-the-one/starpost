@@ -140,6 +140,7 @@ priv fn populate(mut m: Chart, mut j: Journey) {
         place(mut m,j.count,2,d*std.f32.cos(a),d*std.f32.sin(a),32.0+17.0*scatter(j.seed,429+i))
         j.count += 1
     }
+    high_lanes(mut m,j)
     solar_motion(mut m,j,0.0)
 }
 

@@ -1,5 +1,6 @@
 // Separate buttons and pointers let a thumb steer while the other fires.
 const popClouds = [];
+const shotWings = new Int8Array(4);
 let firePointer = null,
   bufferedShot = 0;
 function resetActionInput() {
@@ -68,9 +69,20 @@ function fireStep(dx, dy) {
       ay = trip.dy;
     }
   }
+  if (rear.enabled && free) {
+    ax = Math.cos(rear.heading);
+    ay = Math.sin(rear.heading);
+  }
   engine.post_fire(pilot, chart, launcher, free, shooting(), ax, ay, ship.z);
   bufferedShot = Math.max(0, bufferedShot - 1 / 120);
   if (puffEvents[0] >= 0) {
+    // Pick a launch wing once, so banking past the sight never flips a shot.
+    const slot = puffEvents[0],
+      k = (slot + 1) * 8;
+    const lateral = free
+      ? puffData[k + 4] * Math.cos(rear.yaw) - puffData[k + 3] * Math.sin(rear.yaw)
+      : puffData[k + 4];
+    shotWings[slot] = Math.abs(lateral) > 42 ? Math.sign(lateral) : slot % 2 ? 1 : -1;
     bufferedShot = 0;
     fx(500, 1160, 0.112, 0.14, 'sine');
     fx(1440, 660, 0.139, 0.11, 'sine', 0.045);
@@ -79,10 +91,11 @@ function fireStep(dx, dy) {
     const [, worldX, y, r] = puffData;
     const x = worldX - ship.scroll;
     const hits = puffEvents[3];
-    popClouds.push({ worldX, y, r, time: ship.time });
-    burst(x, y, '#ffb8df', 17, 6, 229);
-    burst(x, y, '#ffed87', 11, 4, 272);
-    notices.push({ x, y: y - r, life: 0.85, text: '+' + 100 * hits });
+    const z = engine.post_rock_z(pilot, puffEvents[1]);
+    popClouds.push({ worldX, y, z, r, time: ship.time });
+    burst(x, y, '#ffb8df', 17, 6, 229, z);
+    burst(x, y, '#ffed87', 11, 4, 272, z);
+    notices.push({ x, y: y - r, z, life: 0.85, text: '+' + 100 * hits });
     fx(320, 130, 0.18, 0.27, 'triangle');
     fx(840, 1810, 0.177, 0.22, 'sine', 0.04);
     fx(1780, 1200, 0.156, 0.14, 'sine', 0.12);
@@ -94,6 +107,8 @@ function rockWarning() {
   if (k < 0 || shooting() || ship.reload > 0 || ship.dash > 0 || ship.shield > 0) return false;
   const x = field[k] - ship.scroll - ship.x,
     y = field[k + 1] - ship.y;
+  if (rear.enabled && Math.abs(engine.post_rock_z(pilot, puffEvents[2]) - ship.z) > field[k + 2] + 73)
+    return false;
   const vx = free ? ship.vx : ship.vx + ship.speed;
   const d = Math.hypot(vx, ship.vy);
   return (
@@ -203,25 +218,29 @@ function drawPuffs() {
       y = cloud.y;
     c.save();
     c.translate(x, y);
-    c.globalAlpha = 1 - ease(u);
-    strokeCircle(0, 0, cloud.r + u * 100, '#ffd3e6', 5 * (1 - u));
-    for (let i = 0; i < 10; i++) {
-      const a = (i * tau) / 10 + u * 0.44;
-      const d = (0.35 + 2.35 * (1 - (1 - u) ** 3)) * (cloud.r + 8 * Math.sin(i * 4));
-      c.save();
-      c.translate(Math.cos(a) * d, Math.sin(a) * d + 42 * u * u);
-      const s = (1 - u) * (0.64 + 0.17 * Math.sin(i * 6));
-      c.scale(s, s);
-      c.rotate(0.45 * Math.sin(i + 3 * u));
-      if (i % 2) {
-        c.lineWidth = 3.5;
-        c.strokeStyle = '#fff4bf';
-        c.stroke(puffHeart);
-        c.fillStyle = i % 3 ? '#ff5e98' : '#ffb4e8';
-        c.fill(puffHeart);
-      } else gleam(0, 0, 21, '#fff2a1');
-      c.restore();
-    }
+    scatterHearts(cloud.r, u);
+    c.restore();
+  }
+}
+
+function scatterHearts(radius, u) {
+  c.globalAlpha *= 1 - ease(u);
+  strokeCircle(0, 0, radius + u * 100, '#ffd3e6', 5 * (1 - u));
+  for (let i = 0; i < 10; i++) {
+    const a = (i * tau) / 10 + u * 0.44;
+    const d = (0.35 + 2.35 * (1 - (1 - u) ** 3)) * (radius + 8 * Math.sin(i * 4));
+    c.save();
+    c.translate(Math.cos(a) * d, Math.sin(a) * d + 42 * u * u);
+    const s = (1 - u) * (0.64 + 0.17 * Math.sin(i * 6));
+    c.scale(s, s);
+    c.rotate(0.45 * Math.sin(i + 3 * u));
+    if (i % 2) {
+      c.lineWidth = 3.5;
+      c.strokeStyle = '#fff4bf';
+      c.stroke(puffHeart);
+      c.fillStyle = i % 3 ? '#ff5e98' : '#ffb4e8';
+      c.fill(puffHeart);
+    } else gleam(0, 0, 21, '#fff2a1');
     c.restore();
   }
 }
@@ -233,7 +252,8 @@ function drawOverpass() {
   const p = shipProjection(ship.x, ship.y);
   c.save();
   c.globalAlpha = clamp(-ship.z / 96) * 0.96;
-  for (let k = 0; k < field.length; k += 6) {
+  const limit = free ? chaseStart * 6 : field.length;
+  for (let k = 0; k < limit; k += 6) {
     const type = kind[k + 5];
     if (type !== 2 && type !== 7) continue;
     const x = field[k] - ship.scroll,

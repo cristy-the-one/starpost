@@ -176,36 +176,39 @@ function solarScene(s) {
     if (!visible(id, 655)) continue;
     const x = field[6 * id],
       y = field[6 * id + 1];
-    if (id === 2) {
-      if (trip.system) drawVisitor(x, y, t);
-      continue;
-    }
-    if (isFirefly(id)) {
-      drawFireflyGate(c, x, y, field[20], t);
-      continue;
-    }
-    if (id === 3) {
-      // Home moves away as Pippa leaves the porch.
-      c.save();
-      c.globalAlpha = ship.stamps >= 3 ? 1 : 0.62 * ease((distanceTo(3) - 70) / 320);
-      halo(x, y, 300, '#ffd978', 0.35);
-      sprite(art.home, x, y, ship.stamps >= 3 ? 314 : 210);
-      gleam(x + 47, y - 26, 15 + 4 * Math.sin(t * 3));
-      c.restore();
-      continue;
-    }
-    gravityField(id);
-    if (trip.system && !isHole(id)) {
-      if (id === 25) drawStarCore(c, trip.system, x, y, 185, t);
-      else drawExoplanet(c, trip.system, id, x, y, isMoon(id) ? 64 : 165, t);
-      continue;
-    }
-    if (id === 0) globe(art.saturn, x, y, 690, -0.14, '#5ff5ff', 0.84);
-    if (id === 1) globe(art.ember, x, y, 392, 0.35, '#ff7352', 0.87);
-    if (id >= 15 && id <= 22) drawWorld(c, id, x, y, [165, 155, 182, 62, 70, 65, 58, 66][id - 15], t);
-    if (id >= 23) drawCosmos(c, id, x, y, id === 25 ? 185 : 96, t);
+    if (id !== 2 && id !== 3) gravityField(id);
+    drawCelestial(id, x, y, t);
   }
   drawNeighbours(s);
+}
+function drawCelestial(id, x, y, t) {
+  if (id === 2) {
+    if (trip.system) drawVisitor(x, y, t);
+    return;
+  }
+  if (isFirefly(id)) {
+    drawFireflyGate(c, x, y, field[20], t);
+    return;
+  }
+  if (id === 3) {
+    // Home moves away as Pippa leaves the porch.
+    c.save();
+    c.globalAlpha *= ship.stamps >= 3 ? 1 : 0.62 * ease((distanceTo(3) - 70) / 320);
+    halo(x, y, 300, '#ffd978', 0.35);
+    sprite(art.home, x, y, ship.stamps >= 3 ? 314 : 210);
+    gleam(x + 47, y - 26, 15 + 4 * Math.sin(t * 3));
+    c.restore();
+    return;
+  }
+  if (trip.system && !isHole(id)) {
+    if (id === 25) drawStarCore(c, trip.system, x, y, 185, t);
+    else drawExoplanet(c, trip.system, id, x, y, isMoon(id) ? 64 : 165, t);
+    return;
+  }
+  if (id === 0) globe(art.saturn, x, y, 690, -0.14, '#5ff5ff', 0.84);
+  if (id === 1) globe(art.ember, x, y, 392, 0.35, '#ff7352', 0.87);
+  if (id >= 15 && id <= 22) drawWorld(c, id, x, y, [165, 155, 182, 62, 70, 65, 58, 66][id - 15], t);
+  if (id >= 23) drawCosmos(c, id, x, y, id === 25 ? 185 : 96, t);
 }
 function systemLabels(s) {
   const wide = cam.zoom < 0.44;

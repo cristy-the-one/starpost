@@ -54,7 +54,7 @@ function orbitHint() {
 }
 // Blood simulates 112 future ticks without affecting the actual course.
 // Blue is an assisted capture. Gold is the natural release at this instant.
-function drawForecast(s) {
+function plotForecast() {
   const ready = cam.ready;
   const riding = trip.ride >= 0;
   if (!ready && !riding && (trip.rider < 0 || trip.sling > 0 || isHole(trip.well))) return;
@@ -62,6 +62,16 @@ function drawForecast(s) {
   if (aligned) {
     if (ship.time - cam.signalTime > 0.45) fx(1060, 1450, 0.11, 0.14);
     cam.signalTime = ship.time;
+  }
+  return { aligned, tint: aligned ? '#ffffc2' : ready ? '#ffde69' : '#72faff' };
+}
+function drawForecast(s) {
+  const path = plotForecast();
+  if (!path) return;
+  const { aligned, tint } = path;
+  const ready = cam.ready,
+    riding = trip.ride >= 0;
+  if (aligned) {
     const x = markX(1),
       y = markY(1);
     halo(x, y, 295, '#ffe466', 0.67);
@@ -71,7 +81,6 @@ function drawForecast(s) {
       gleam(x + 166 * Math.cos(a), y + 166 * Math.sin(a), (12 * U) / s, '#fff9c1');
     }
   }
-  const tint = aligned ? '#ffffc2' : ready ? '#ffde69' : '#72faff';
   c.save();
   c.lineCap = 'round';
   c.lineJoin = 'round';

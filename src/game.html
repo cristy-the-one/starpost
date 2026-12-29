@@ -29,6 +29,10 @@
 <div id="frame" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 <aside id="record"><svg><use href="#cup"/></svg><div>Best score<strong id="best">000000</strong></div></aside>
 <div id="tools">
+ <button id="camera" aria-keyshortcuts="V" title="Switch flight camera (V)" aria-label="Chase view" aria-pressed="false">
+  <svg viewBox="0 0 28 24" aria-hidden="true"><path d="M4 6H8L10 3H18L20 6H24Q26 6 26 9V18Q26 21 24 21H4Q2 21 2 18V9Q2 6 4 6Z"/><circle cx="14" cy="13" r="5"/><path d="M22 9h.4"/></svg>
+  <span>Chase view</span><kbd>V</kbd>
+ </button>
  <button id="jobs" title="Job board (J)" aria-label="Job board"><img src="@@post.svg@@" alt=""><span>Jobs</span><kbd>J</kbd></button>
  <button class="round" id="sound" aria-label="Mute" title="Sound (M)"><svg><use href="#volume"/></svg></button>
  <button class="round" id="full" aria-label="Fullscreen" title="Fullscreen (F)"><svg><use href="#screen"/></svg></button>
@@ -60,6 +64,9 @@
  <button id="lens" class="round" title="Wide view (Z)" aria-label="Wide view"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="M6 10h8m1 5 6 6"/></svg></button>
  <button id="diary" title="Dot’s story and lost letters (L)" aria-label="Dot’s story and lost letters">
   <canvas width="112" height="112" aria-hidden="true"></canvas><span>Dot’s story</span><kbd>L</kbd>
+ </button>
+ <button id="brake" title="Hold to brake (B)" aria-label="Hold to brake" aria-keyshortcuts="B" hidden>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5-6 7 6 7m9-14-6 7 6 7"/></svg>Brake <kbd>B</kbd>
  </button>
  <div id="flightActions" role="group" aria-label="Flight controls">
   <button id="rideAction" hidden><svg><use href="#orbitIcon"/></svg><span id="rideName">Orbit</span><kbd>Shift</kbd></button>

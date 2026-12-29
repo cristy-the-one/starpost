@@ -321,7 +321,8 @@ function galaxyHUD() {
           ? 'Lift your finger to orbit'
           : 'Release the controls to orbit'
         : 'Fly inside the dotted ring, then let go';
-    if (trip.trim > 0.4) hint = 'Keep coasting to build speed';
+    if (rear.enabled) hint = coarse ? 'Tap Orbit near a planet' : 'Press Shift near a planet to orbit';
+    else if (trip.trim > 0.4) hint = 'Keep coasting to build speed';
     if (cam.ready)
       hint = coarse ? 'Tap Slingshot to launch along the arrow' : 'Space to slingshot   •   Steer to aim';
   }
@@ -369,6 +370,7 @@ function galaxyHUD() {
     (planting() && trip.system === 5) ||
     approach ||
     trip.sling > 0 ||
+    rear.enabled ||
     ship.speed > 550;
   $('telemetry').hidden = !showSpeed;
   if (showSpeed) {
@@ -860,7 +862,8 @@ function drawGalaxy() {
     strokeCircle(0, 0, 108 + u * 790, bodyTint(cam.exit), 8 - 6 * u);
     c.restore();
   }
-  for (let k = trip.count - 1; k >= 4; k--) {
+  // The high and low belts (448+) only occupy chase space.
+  for (let k = Math.min(chaseStart, trip.count) - 1; k >= 4; k--) {
     if (kind[k * 6 + 5] <= 0 || (k >= 15 && k <= 25)) continue;
     if (
       kind[k * 6 + 5] === 2 &&
@@ -918,6 +921,10 @@ function drawGalaxy() {
   drawReceiver();
   if (scene === 'paid') paymentOverlay();
   if (trip.system === 3 && notesFor(3) & 4) drawEchoWindow();
+  drawStick();
+  drawFlightFlash();
+}
+function drawStick() {
   if (drag) {
     const r = stickRadius();
     c.save();
@@ -929,7 +936,9 @@ function drawGalaxy() {
     c.fill();
     c.restore();
   }
-  if (cam.warp > 0) halo(W / 2, H / 2, W, cam.tunnel ? '#ffb96e' : '#efcfff', cam.warp);
+}
+function drawFlightFlash() {
+  if (free && cam.warp > 0) halo(W / 2, H / 2, W, cam.tunnel ? '#ffb96e' : '#efcfff', cam.warp);
   if (flash > 0.004) {
     c.fillStyle = 'rgba(255,77,39,' + flash + ')';
     c.fillRect(0, 0, W, H);

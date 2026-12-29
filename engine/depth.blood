@@ -5,6 +5,96 @@ namespace starpost
 priv const CROSSING: f32 = 1.12
 priv const HEIGHT: f32 = 225.0
 priv const READY_TIME: f32 = 1.8
+priv const CEILING: f32 = 200.0
+// Mirrorglass and Nightjar use 433 chart slots. Keep the high lanes in
+// their own range so lookup IDs survive changes of view and star system.
+priv const CHASE_START: i32 = 448
+priv const CHASE_END: i32 = 544
+
+// Chase flight has continuous vertical control as well as a short swoop.
+// Change the field before resolving shots, so a heart and an approaching
+// ship see exactly the same rock height on the tick the camera changes.
+@export("post_altitude")
+pub fn altitude_input(mut p: Pilot, enabled: bool, lift: f32) {
+    if p.state != 0 { return }
+    p.target = if enabled { CEILING*std.f32.clamp(lift,-1.0,1.0) } else { 0.0 }
+    let rate: f32 = if enabled { 2.0 } else { -2.0 }
+    p.spread = std.f32.clamp(p.spread+rate*DT,0.0,1.0)
+    if p.spread < 0.001 { p.spread = 0.0 }
+    if p.spread > 0.999 { p.spread = 1.0 }
+}
+
+// Counterthrust lets a courier slow for a handoff, even during a boost.
+// The next physics tick still applies local gravity and atmosphere forces.
+@export("post_brake")
+pub fn brake(mut p: Pilot, mut j: Journey) {
+    if p.state != 0 || j.ride >= 0 { return }
+    p.vx *= 0.946
+    p.vy *= 0.946
+    p.dash = 0.0
+    j.sling = 0.0
+}
+
+// Stable across tunnel round trips and independent of whether the rock
+// just burst. About half the belt stays in the mail plane. Ease the other
+// rocks into two bands when entering chase view, and back on the way out.
+@export("post_rock_z")
+pub fn rock_height(p: Pilot, id: i32) -> f32 { rock_z(p,id) }
+
+priv fn rock_z(p: Pilot, id: i32) -> f32 {
+    if p.spread <= 0.0 || id < 0 || id >= 648 { return 0.0 }
+    let lane = scatter(100,id)
+    let level: f32 = 0.0
+    if id >= CHASE_START && id < CHASE_END && p.scroll == 0.0 {
+        let side: f32 = if (id+id/2)%2 == 0 { 1.0 } else { -1.0 }
+        level = side*(103.0+112.0*lane)
+    } else if lane >= 0.5 {
+        level = if lane < 0.75 { 85.0+(lane-0.5)*500.0 } else { -85.0-(lane-0.75)*500.0 }
+    }
+    level*p.spread*p.spread*(3.0-2.0*p.spread)
+}
+
+// Generate these alongside the ordinary chart. Its existing rotation
+// and save/page code keep every asteroid moving and remember cleared gaps.
+priv fn high_lanes(mut m: Chart, j: Journey) {
+    if j.system == 0 {
+        // Bracket the opening flight toward Sapphire's two-second lead.
+        // A couple of pairs pass over and under the path itself.
+        let a = phase(j.seed)+2.0*INNER
+        let radius = 1820.0+80.0*scatter(j.seed,55)
+        let x = radius*std.f32.cos(a)-740.0
+        let y = radius*std.f32.sin(a)
+        let len = std.f32.sqrt(dist_sq(x,y))
+        for k in 0..16 {
+            let n = k.to_i32()
+            let pair = n/2
+            let d = 434.0+pair.to_f32()*84.0+32.0*scatter(j.seed,45+n)
+            let side: f32 = if n%2 == 0 { 1.0 } else { -1.0 }
+            let offset = if (n == 3 || n == 9) { 40.0 } else { 162.0+212.0*scatter(j.seed,n+97) }
+            place(mut m,CHASE_START+n,2,740.0+(d*x-side*offset*y)/len,
+                  (d*y+side*offset*x)/len,31.0+21.0*scatter(j.seed,123+n))
+        }
+    }
+    for k in 0..80 {
+        let n = k.to_i32()
+        let key = j.seed+31*j.system
+        let a = gate_angle(j)+k.to_f32()*TAU/80.0+0.057*scatter(key,n)
+        let r = 2030.0+(n%3).to_f32()*820.0+710.0*scatter(key,n+103)
+        place(mut m,CHASE_START+16+n,2,r*std.f32.cos(a),r*std.f32.sin(a),
+              32.0+24.0*scatter(key,n+203))
+    }
+}
+
+// The ordinary chart ends before the reserved slots. Remove the extra
+// span from the side-view radar without resetting any of its occupants.
+priv fn show_lanes(m: Chart, mut j: Journey, show: bool) {
+    if show {
+        j.count = CHASE_END
+    } else if j.count == CHASE_END {
+        j.count = CHASE_START
+        while j.count > 29 && m.bodies[(j.count-1).to_u64()].kind == 0 { j.count -= 1 }
+    }
+}
 
 @export("post_swoop")
 pub fn swoop(mut p: Pilot, direction: i32) -> bool {
@@ -16,21 +106,31 @@ pub fn swoop(mut p: Pilot, direction: i32) -> bool {
 }
 
 priv fn depth_step(mut p: Pilot) {
+    // Critically damp the manual climb. Releasing thrust or leaving chase
+    // view smoothly levels the ship, even halfway through a swoop.
+    p.climb += ((p.target-p.altitude)*144.0-24.0*p.climb)*DT
+    p.altitude += p.climb*DT
+    if std.f32.abs(p.target-p.altitude) < 0.01 && std.f32.abs(p.climb) < 0.1 {
+        p.altitude = p.target
+        p.climb = 0.0
+    }
+    p.z = p.altitude
     if p.reload <= 0.0 { return }
     p.reload = std.f32.clamp(p.reload-DT,0.0,READY_TIME)
     let u = (READY_TIME-p.reload) / CROSSING
     if u >= 1.0 {
-        p.z = 0.0
         p.lift = 0.0
     } else {
-        p.z = HEIGHT * p.lift * 4.0 * u * (1.0-u)
+        p.z += HEIGHT * p.lift * 4.0 * u * (1.0-u)
     }
 }
 
 // Reward the first would-be collision avoided at speed, without consuming
 // the rock or any mission item. A dash smash is still worth more.
-priv fn clean_pass(mut p: Pilot, body: i32) -> bool {
-    if p.skimmed != 0 || p.speed < 120.0 || p.shield > 0.0 { return false }
+priv fn clean_pass(mut p: Pilot, body: i32, distance2: f32, level: f32, reach2: f32) -> bool {
+    if p.lift == 0.0 || p.skimmed != 0 || p.speed < 120.0 || p.shield > 0.0 { return false }
+    let dz = p.altitude-level
+    if distance2+dz*dz > reach2 { return false }
     p.skimmed = 1
     p.event = 20
     p.source = body

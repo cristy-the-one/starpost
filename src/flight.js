@@ -116,7 +116,7 @@ function stampIcon(i) {
   artContext(b).drawImage(stampArt[i], 0, 0, 100, 116);
   return b;
 }
-function burst(x, y, color, n, r, speed) {
+function burst(x, y, color, n, r, speed, z = 0) {
   for (let k = 0; k < n; k++) {
     const a = Math.random() * tau,
       v = speed * (0.3 + Math.random());
@@ -124,6 +124,7 @@ function burst(x, y, color, n, r, speed) {
     particles.push({
       x,
       y,
+      z,
       vx: Math.cos(a) * v,
       vy: Math.sin(a) * v,
       color,
@@ -303,6 +304,7 @@ function updateHUD() {
   $('thrust').classList.toggle('charging', charge < 1);
   if (free) {
     galaxyHUD();
+    if (rear.enabled) rearHud();
     return;
   }
   let caption = '';
@@ -316,6 +318,7 @@ function updateHUD() {
   if (rockWarning()) caption = rockHint();
   if (time < msgTime) caption = msg;
   if ($('hint').textContent !== caption) $('hint').textContent = caption;
+  if (rear.enabled) rearHud();
 }
 function flyArt() {
   sky(false);

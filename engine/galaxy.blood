@@ -233,6 +233,7 @@ priv fn travel(mut p: Pilot, mut m: Chart, mut j: Journey, dx: f32, dy: f32, das
     let previous = j.well
     let launches = j.launches
     free_steer(mut p, m, mut j, dx, dy, dash)
+    show_lanes(m,mut j,p.spread > 0.0)
     update_system(mut m,j,p.time)
     j.rider = orbit_target(p,m)
     if j.well >= 0 { j.visits = j.visits | (1 << j.well) }
@@ -294,7 +295,7 @@ priv fn travel(mut p: Pilot, mut m: Chart, mut j: Journey, dx: f32, dy: f32, das
         let hot = p.dash > 0.0 || j.aurora > 0.0 || j.sling > 0.0 ||
             (j.trim > 0.6 && p.speed >= 570.0)
         let r = m.bodies[i].radius
-        if what == 2 && j.well >= 0 { continue }
+        if what == 2 && (j.well >= 0 || (i.to_i32() >= CHASE_START && p.spread < 1.0)) { continue }
         if what == 16 {
             if d > 104.0*104.0 { continue }
             m.bodies[i].kind = -16
@@ -329,10 +330,11 @@ priv fn travel(mut p: Pilot, mut m: Chart, mut j: Journey, dx: f32, dy: f32, das
         } else if what == 9 { 0.0 } else if what == 6 { 20.0 } else if hot { 62.0 } else { 23.0 }
         // Dot nets stars that would just miss Skylark's wing.
         if what == 1 && j.story.step > 0 { reach += 44.0 }
-        let dz: f32 = if what == 2 || what == 7 { p.z } else { 0.0 }
+        let level: f32 = if what == 2 { rock_z(p,i.to_i32()) } else { 0.0 }
+        let dz: f32 = if what == 2 || what == 7 { p.z-level } else { 0.0 }
         let range = (reach+r)*(reach+r)
         if d+dz*dz > range {
-            if !hot && d <= range && clean_pass(mut p,i.to_i32()) { return }
+            if !hot && d <= range && clean_pass(mut p,i.to_i32(),d,level,range) { return }
             continue
         }
         if what == 9 {

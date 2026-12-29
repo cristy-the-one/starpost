@@ -235,7 +235,7 @@ function globe(img, x, y, size, angle, color, opacity = 1) {
   c.save();
   c.translate(x, y);
   c.rotate(angle);
-  c.globalAlpha = opacity;
+  c.globalAlpha *= opacity;
   const r = (img === art.saturn ? 0.25 : 0.46) * size;
   halo(-r * 0.21, -r * 0.27, r * 1.45, color, 0.34);
   sprite(img, 0, 0, size);

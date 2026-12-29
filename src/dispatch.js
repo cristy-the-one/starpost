@@ -107,6 +107,7 @@ function openJobs(keepFlying = false, beginChapter = false) {
       }
       if (type) stopAddress();
       plotRoute(-1);
+      if (rear.enabled && (landing || ship.speed < 40)) resetRear();
       ending = acc = msgTime = flash = shake = 0;
       particles.length = notices.length = 0;
       cam.found = cam.lapTime = cam.echoTime = -5;
@@ -361,46 +362,54 @@ function drawJob(scale) {
   for (const i of points) {
     const x = markX(i),
       y = markY(i);
-    const active = i === job.target;
     if (Math.abs(cam.x - x) > W / scale / 2 + 310 || Math.abs(cam.y - y) > H / scale / 2 + 310) continue;
     c.save();
     c.translate(x, y);
-    if (active && !planting() && !(type === 4 && !job.stage && trip.ride === job.world)) {
-      const r = job.size;
-      c.setLineDash([9, 12]);
-      c.lineDashOffset = -t * 23;
-      strokeCircle(0, 0, r, '#ffde72cc', 2.4 / scale);
-      c.setLineDash([]);
-      const progress =
-        type === 1 && !job.stage ? job.timer / 0.9 : type === 4 && job.stage ? job.timer / 3.8 : 0;
-      if (progress) strokeCircle(0, 0, r, tint, 6 / scale, -tau / 4, -tau / 4 + tau * progress);
-    }
-    if (type === 1 && !job.stage) drawDispatchArt(c, 1, 0, 0, 83, t);
-    if (type === 2) {
-      c.globalAlpha = active ? 1 : 0.53;
-      drawDispatchArt(c, 2, 0, 0, 163, t);
-      c.textAlign = 'center';
-      c.textBaseline = 'middle';
-      c.font = 'bold 59px Space';
-      c.fillStyle = '#ffecac';
-      c.strokeStyle = '#061331';
-      c.lineWidth = 9;
-      c.strokeText(i + 1, 0, 0);
-      c.fillText(i + 1, 0, 0);
-    }
-    if (type === 3) {
-      if (!job.stage) c.rotate(Math.atan2(x, -y));
-      drawDispatchArt(c, 3, 0, 0, job.stage ? 65 : 94, t, job.stage);
-    }
-    if (type === 4 && i === 1) {
-      if (!job.stage && trip.well === job.world) {
-        strokeCircle(0, 0, 166, '#8af9cf9c', (1.8 * U) / scale);
-      }
-      drawDispatchArt(c, 4, 0, 0, 114, t, job.stage);
-    }
+    drawJobMark(i, scale);
     c.restore();
   }
   c.restore();
+}
+function drawJobMark(i, scale) {
+  const t = ship.time,
+    type = job.type,
+    tint = jobColors[type],
+    x = markX(i),
+    y = markY(i),
+    active = i === job.target;
+  if (active && !planting() && !(type === 4 && !job.stage && trip.ride === job.world)) {
+    const r = job.size;
+    c.setLineDash([9, 12]);
+    c.lineDashOffset = -t * 23;
+    strokeCircle(0, 0, r, '#ffde72cc', 2.4 / scale);
+    c.setLineDash([]);
+    const progress =
+      type === 1 && !job.stage ? job.timer / 0.9 : type === 4 && job.stage ? job.timer / 3.8 : 0;
+    if (progress) strokeCircle(0, 0, r, tint, 6 / scale, -tau / 4, -tau / 4 + tau * progress);
+  }
+  if (type === 1 && !job.stage) drawDispatchArt(c, 1, 0, 0, 83, t);
+  if (type === 2) {
+    c.globalAlpha *= active ? 1 : 0.53;
+    drawDispatchArt(c, 2, 0, 0, 163, t);
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.font = 'bold 59px Space';
+    c.fillStyle = '#ffecac';
+    c.strokeStyle = '#061331';
+    c.lineWidth = 9;
+    c.strokeText(i + 1, 0, 0);
+    c.fillText(i + 1, 0, 0);
+  }
+  if (type === 3) {
+    if (!job.stage) c.rotate(Math.atan2(x, -y));
+    drawDispatchArt(c, 3, 0, 0, job.stage ? 65 : 94, t, job.stage);
+  }
+  if (type === 4 && i === 1) {
+    if (!job.stage && trip.well === job.world) {
+      strokeCircle(0, 0, 166, '#8af9cf9c', (1.8 * U) / scale);
+    }
+    drawDispatchArt(c, 4, 0, 0, 114, t, job.stage);
+  }
 }
 function paymentOverlay() {
   c.save();

@@ -38,6 +38,9 @@ const game = [
   'post',
   'story',
   'orbit',
+  'panorama',
+  'chase',
+  'cockpit',
   'main',
 ]
   .map((n) => source(n + '.js'))
@@ -55,6 +58,8 @@ const bundle = {
   anchors: JSON.parse(bytes('assets/turn/anchors.json')),
   bankPoses: JSON.parse(bytes('assets/swoop/anchors.json')),
   banks: Array.from({ length: 17 }, (_, i) => data('swoop/' + String(i).padStart(2, '0') + '.webp')),
+  rearPoses: JSON.parse(bytes('assets/chase/anchors.json')),
+  rear: Array.from({ length: 22 }, (_, i) => data('chase/' + String(i).padStart(2, '0') + '.webp')),
   turns: Array.from({ length: 9 }, (_, i) => data('turn/0' + i + '.webp')),
 };
 const html = source('game.html')
@@ -73,7 +78,9 @@ const html = source('game.html')
       '\n' +
       source('post.css') +
       '\n' +
-      source('actions.css'),
+      source('actions.css') +
+      '\n' +
+      source('camera.css'),
   )
   .replace('@@bundle@@', () => JSON.stringify(bundle))
   .replace('@@code@@', () => game)

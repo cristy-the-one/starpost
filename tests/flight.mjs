@@ -18,7 +18,7 @@ after(() => {
 });
 
 // Pilot and Body are @repr(C) with four-byte fields.
-assert.equal(pilotBytes, 26 * 4);
+assert.equal(pilotBytes, 30 * 4);
 assert.equal(chartBytes, 216 * 3 * 24);
 const memory = game.memory.buffer;
 const floats = new Float32Array(memory, pilot, 10);

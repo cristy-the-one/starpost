@@ -15,7 +15,7 @@ try {
     & $blood build starpost --target wasm32-unknown-unknown --emit cdylib --release -o starpost.wasm
     if ($LASTEXITCODE) { throw 'Blood build failed.' }
     Set-Location $PSScriptRoot
-    node --test tests/flight.mjs tests/galaxy.mjs tests/ride.mjs tests/dispatch.mjs tests/forecast.mjs tests/story.mjs tests/post.mjs tests/puffs.mjs
+    node --test tests/flight.mjs tests/galaxy.mjs tests/ride.mjs tests/dispatch.mjs tests/forecast.mjs tests/story.mjs tests/post.mjs tests/puffs.mjs tests/chase.mjs
     if ($LASTEXITCODE) { throw 'Flight tests failed.' }
     node pack.mjs
     if ($LASTEXITCODE) { throw 'Packaging failed.' }

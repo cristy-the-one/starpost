@@ -29,6 +29,7 @@ let W,
 let engine,
   pilot,
   depthData,
+  heightData,
   launcher,
   puffData,
   puffEvents,
@@ -57,6 +58,8 @@ let engine,
   marks,
   forecast,
   predicted;
+// High belts begin here in engine/depth.blood. Classic uses the entire chart.
+const chaseStart = 448;
 let free = true;
 const trip = {};
 const job = {};
@@ -85,6 +88,7 @@ function initEngine() {
   launcher = engine.blood_alloc(engine.post_puffs_bytes(), 16);
   const buffer = engine.memory.buffer;
   depthData = new Float32Array(buffer, pilot + 88, 3);
+  heightData = new Float32Array(buffer, pilot + 104, 4);
   puffData = new Float32Array(buffer, launcher, engine.post_puffs_bytes() / 4);
   puffEvents = new Int32Array(buffer, launcher + 16, 4);
   predicted = new Float32Array(buffer, forecast, 32);
@@ -182,6 +186,7 @@ function sync() {
     ship.smashed,
   ] = pi;
   [ship.z, ship.lift, ship.reload] = depthData;
+  [ship.altitude, ship.climb, ship.spread] = heightData;
 }
 
 const music = $('song');
