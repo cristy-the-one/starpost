@@ -1,0 +1,101 @@
+namespace starpost
+
+// Fleeting radio and sky sightings. This observer is separate from the
+// pilot, chart and mission ledger. The camera never rolls for a sighting.
+@repr(C)
+pub struct Reel {
+    pub shown: i32 = 0
+    pub next: f32 = 0.0
+    pub pops: i32 = 0
+    pub passes: i32 = 0
+    pub portals: i32 = 0
+    pub stars: i32 = 0
+    pub jumps: i32 = 0
+    pub settle: f32 = 0.0
+}
+
+@export("post_reel_bytes")
+pub fn reel_bytes() -> u32 { std.mem.size_of<Reel>().to_u32() }
+
+@export("post_reel_reset")
+pub fn reset_reel(mut r: Reel) { r = Reel {} }
+
+// These are also the illustration indices in src/glimpses.js.
+priv const RAIN: i32 = 1
+priv const TOWEL: i32 = 2
+priv const STARS: i32 = 3
+priv const PHONE: i32 = 4
+priv const PASS: i32 = 5
+priv const ORION: i32 = 6
+priv const FLOWERS: i32 = 7
+
+priv fn unseen(r: Reel, id: i32) -> bool { (r.shown & (1 << id)) == 0 }
+
+// Allow a little more warning for a fast slingshot. An outward trajectory
+// near the far end of a tunnel is not a second approach.
+priv fn approaching(p: Pilot, b: Body) -> bool {
+    if b.kind != 18 { return false }
+    let x = b.x-p.x
+    let y = b.y-p.y
+    let d2 = dist_sq(x,y)
+    let reach = std.f32.clamp(415.0+2.35*p.speed,765.0,2650.0)
+    if d2 > reach*reach { return false }
+    let closing = x*(p.vx-b.home)+y*(p.vy-b.sway)
+    closing > 0.0 && (d2 < 570.0*570.0 || closing*closing > 0.82*d2*p.speed*p.speed)
+}
+
+priv fn sighting(r: Reel, p: Pilot, m: Chart, j: Journey, free: bool, hits: i32) -> i32 {
+    if p.time < r.next || p.state != 0 || (!free && p.scroll > 25000.0) { return 0 }
+    if unseen(r,TOWEL) && p.stars >= 42 && r.stars < 42 { return TOWEL }
+    if free {
+        if unseen(r,TOWEL) && (approaching(p,m.bodies[23]) || approaching(p,m.bodies[24])) { return TOWEL }
+        if unseen(r,PHONE) && p.stamps >= 3 && j.delivered == 0 && j.job.kind == 0 { return PHONE }
+        if unseen(r,RAIN) && ((j.system == 0 && j.well == 0 && (j.rings >= 2 || j.lap > 0))
+            || (j.system == 1 && j.progress > 0.75) || (j.system == 3 && j.well == 0)) { return RAIN }
+        if unseen(r,ORION) && ((p.event == 7 && j.cores >= 3)
+            || (j.system == 2 && p.event == 16)) { return ORION }
+        if unseen(r,FLOWERS) && j.lap >= 2 && (j.system == 4 || (j.system == 0 && j.well == 15)) { return FLOWERS }
+        if unseen(r,PASS) && ((j.passes >= 3 && j.passes > r.passes)
+            || (j.portals >= 2 && j.portals > r.portals)) { return PASS }
+    } else {
+        // Classic has three named stretches of sky. Leave the final
+        // approach clear for the letter and the porch light.
+        if unseen(r,PHONE) && p.scroll > 22800.0 { return PHONE }
+        if unseen(r,RAIN) && p.scroll > 5770.0 && p.scroll < 7800.0 { return RAIN }
+        if unseen(r,ORION) && p.scroll > 12000.0 && p.scroll < 14800.0 { return ORION }
+        if unseen(r,PASS) && p.event == 3 && p.stamps >= 2 { return PASS }
+    }
+    // Leave the opening approach to the local planet or gate, even if a
+    // continuous stream of hearts clears the entire introductory belt.
+    if unseen(r,STARS) && hits > 0 && r.pops+hits >= 7 && (!free || p.time >= 12.0) { return STARS }
+    0
+}
+
+// Sample after contact so an ordinary collision never counts as a heart
+// pop. Cooldowns use flight time and stop while the map or a letter is open.
+@export("post_glimpse")
+pub fn glimpse(mut r: Reel, p: Pilot, m: Chart, j: Journey, free: bool, hits: i32) -> i32 {
+    if free && j.tunnels > r.jumps {
+        r.settle = p.time+2.7
+        r.jumps = j.tunnels
+    }
+    let id = if p.time < r.settle { 0 } else { sighting(r,p,m,j,free,hits) }
+    r.stars = p.stars
+    r.pops += hits
+    if free {
+        r.passes = j.passes
+        r.portals = j.portals
+    }
+    if id > 0 {
+        r.shown = r.shown | (1 << id)
+        r.next = p.time + if id == RAIN { 6.3 } else { 9.5 }
+    }
+    id
+}
+
+test "a gate warns an incoming courier and lets a departing one go" {
+    let gate = Body { kind: 18, x: 1200.0, y: 80.0 }
+    assert approaching(Pilot { x: 0.0, y: 0.0, vx: 418.0, speed: 418.0 },gate)
+    assert !approaching(Pilot { x: 0.0, y: 0.0, vx: -418.0, speed: 418.0 },gate)
+    assert !approaching(Pilot { x: 0.0, y: 0.0, vy: 418.0, speed: 418.0 },gate)
+}

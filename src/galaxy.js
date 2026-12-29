@@ -830,6 +830,7 @@ function bearings(s) {
 function drawGalaxy() {
   const scale = Math.min(H / 720, W / (portrait ? 825 : 1060)) * cam.zoom;
   galaxySky(scale);
+  glimpses.weather();
   const t = ship.time;
   c.save();
   c.translate(W / 2, H / 2);
@@ -878,6 +879,7 @@ function drawGalaxy() {
     if (Math.abs(x - cam.x) > W / scale / 2 + 205 || Math.abs(y - cam.y) > H / scale / 2 + 205) continue;
     drawToken(k, t, x, y);
   }
+  glimpses.paint();
   drawTrail();
   drawPuffs();
   drawTimeTrail();

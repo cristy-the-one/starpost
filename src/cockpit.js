@@ -3,6 +3,7 @@
 function drawChase() {
   const v = chaseCamera();
   drawPanorama(v);
+  glimpses.weather();
   const items = [];
   function put(x, y, z, r, paint, range = Infinity, opacity = 1, solid = false) {
     const p = v.point(x, y, z);
@@ -58,6 +59,7 @@ function drawChase() {
     paint(p);
     c.restore();
   }
+  glimpses.paint(v);
   if (free) chaseForecast(v);
   chaseParticles(v);
   const shade = c.createLinearGradient(0, 0, 0, H);
@@ -403,7 +405,7 @@ function chaseGuidance(v) {
   if ((distance < 130 && !side) || (v.t - cam.exitTime < 1.6 && !side && Math.abs(x - W / 2) < 185 * u))
     return;
   c.save();
-  c.translate(x, y);
+  c.translate(x, glimpses.labelY(x, y, (bound - 20) * u, u, side));
   c.scale(u, u);
   c.font = 'bold 15px Space';
   c.textAlign = 'center';

@@ -41,6 +41,12 @@ const game = [
   'panorama',
   'chase',
   'cockpit',
+  'rainbird',
+  'towel',
+  'pass',
+  'moonphone',
+  'petunias',
+  'glimpses',
   'main',
 ]
   .map((n) => source(n + '.js'))

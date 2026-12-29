@@ -56,6 +56,7 @@ function launch(open = true) {
   resetFlightCamera();
   touchSide = 1;
   clearPuffs();
+  glimpses.reset();
   resetDot();
   logbook.newPage = false;
   logbook.newMail = -1;
@@ -506,6 +507,7 @@ function step() {
   moveCamera();
   flightDepthStep();
   if (rear.enabled) rearStep();
+  glimpses.tick();
   if (ship.state !== 0) {
     if (free && ship.state === 2) finishJob();
     else if (ship.state < 0) {

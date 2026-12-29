@@ -322,6 +322,7 @@ function updateHUD() {
 }
 function flyArt() {
   sky(false);
+  glimpses.weather();
   c.save();
   const s = scaleFlight();
   c.translate(0, H / 2);
@@ -346,6 +347,7 @@ function flyArt() {
   if (!free) {
     drawLiftWake();
     drawField();
+    glimpses.paint();
     drawPuffs();
     drawEffects();
   }

@@ -207,7 +207,26 @@ Choose **Classic run** on the title screen for the original scrolling course wit
 - A dash smashes asteroids for 250 points each and draws in nearby stars. Each star restores an extra 4.5% of dash charge.
 - Each stamp earns 500 points. Delivery adds another 500 per stamp and 500 per remaining heart.
 
+## A few familiar stars
+
+Both cameras can catch a passing movie reference. Keep an eye on the sky as you circle a planet, shoot a heart or head home. Each sighting can happen once per flight. If two would arrive together, the sky stays quiet between them.
+
+<details>
+<summary>Seven sightings and their film references (spoilers)</summary>
+
+[Watch two of them on a flight from Sapphire Rings to Lumen](docs/Glimpses.mp4).
+
+- [Blade Runner](https://www.radiotimes.com/tv/sci-fi/blade-runner-tears-in-rain-speech/) inspired the folded airmail bird in Sapphire’s rain and the three little paper couriers crossing Orion. Try flying through the rings or smashing Ember’s last lightning core.
+- [The Hitchhiker’s Guide to the Galaxy](https://www.imdb.com/title/tt0371724/quotes/) inspired the travelling towel near a black hole or on your 42nd star. For a second surprise, loop Verdant twice or do the same around a world in Wildbloom.
+- [2010: The Year We Make Contact](https://www.imdb.com/title/tt0086837/characters/nm0001158) inspired a pocket galaxy inside an asteroid. Clear at least seven rocks with hearts and keep shooting after the opening stretch.
+- [The Fifth Element](https://www.imdb.com/title/tt0119116/quotes/) inspired Pippa’s holographic transit pass. Try three Doppler passes or two trips through the purple portals.
+- [E.T. the Extra-Terrestrial](https://www.afi.com/afis-100-years-100-movie-quotes/?id=1751138) inspired a call from a little crescent moon. Collect three stamps with no active job or fly the last stretch of Classic. Fire a heart while the phone rings.
+
+</details>
+
 ## Work on the game
+
+[Blood’s sighting rules](engine/glimpses.blood) observe the flight after each simulation tick. [The renderer](src/glimpses.js) uses the same flight clock in both cameras. [Replay tests](tests/glimpses.mjs) compare the simulation with and without the observer.
 
 [Chase](src/chase.js) steers the ship and projects world coordinates into the rear camera. [Cockpit](src/cockpit.js) sorts the scene by depth and projects the launch preview, aiming brackets and mission markers. [Panorama](src/panorama.js) wraps a star field around the pilot.
 
@@ -225,7 +244,7 @@ Choose **Classic run** on the title screen for the original scrolling course wit
 
 Run `./build.ps1` from PowerShell to test Blood, compile the WebAssembly library, run the flight simulations and package the game. This build used Blood 0.0.25, Clang, wasm-ld and Node 24. The script checks the installed Blood program and the LLVM tools in the neighboring blood-fun project. Set `BLOOD_CC` and `BLOOD_WASM_LD` to use other tool locations.
 
-For art or browser changes alone, run `node pack.mjs` and refresh the game. The compiled [starpost.wasm](engine/starpost.wasm) is included. The packer and flight tests use only built-in Node modules. Run `node --test tests/flight.mjs tests/galaxy.mjs tests/ride.mjs tests/dispatch.mjs tests/forecast.mjs tests/story.mjs tests/post.mjs tests/puffs.mjs tests/chase.mjs` to replay both modes, including depth dodges, guided shots, assisted and manual orbits, launch predictions, all five chapters, hidden transit and return, all six letter routes, saved replies, all five jobs, continued flight after delivery, all six inner stamp orders, moving moons and pickup positions, black hole crossings in both directions, a keyboard flight through Lumen and a continuous tour completing all 12 original discoveries before returning home.
+For art or browser changes alone, run `node pack.mjs` and refresh the game. The compiled [starpost.wasm](engine/starpost.wasm) is included. The packer and flight tests use only built-in Node modules. Run `node --test tests/flight.mjs tests/galaxy.mjs tests/ride.mjs tests/dispatch.mjs tests/forecast.mjs tests/story.mjs tests/post.mjs tests/puffs.mjs tests/chase.mjs tests/glimpses.mjs` to replay both modes, including depth dodges, guided shots, assisted and manual orbits, launch predictions, all five chapters, hidden transit and return, all six letter routes, saved replies, all five jobs, continued flight after delivery, all six inner stamp orders, moving moons and pickup positions, black hole crossings in both directions, a keyboard flight through Lumen and a continuous tour completing all 12 original discoveries before returning home.
 
 ## Artwork and sound
 
